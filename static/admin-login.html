@@ -1,0 +1,73 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Admin Login - Tamil Nadu Local Government Service Gateway</title>
+  <link rel="stylesheet" href="/static/styles.css">
+  <style>
+    .admin-shell { min-height: 100vh; display: grid; place-items: center; padding: 24px; background: var(--bg); color: var(--ink); }
+    .admin-card { width: min(520px, 100%); background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); box-shadow: var(--shadow); padding: 24px; }
+    .admin-card h1 { margin: 0 0 6px; font-size: 28px; }
+    .admin-card p { margin: 0 0 18px; color: var(--muted); }
+    .admin-card label { display: grid; gap: 8px; margin-bottom: 14px; font-weight: 700; }
+    .admin-card input { width: 100%; border: 1px solid var(--line); border-radius: var(--radius); padding: 14px 16px; background: var(--panel); color: var(--ink); }
+    .admin-card .row { display: flex; gap: 10px; align-items: center; }
+    .admin-card .row button { white-space: nowrap; }
+    .admin-card .error { min-height: 22px; color: var(--accent); margin-bottom: 12px; }
+    .admin-card .actions { display: grid; gap: 12px; }
+    .admin-card .secondary-link { display: inline-flex; align-items: center; justify-content: center; text-decoration: none; }
+  </style>
+</head>
+<body>
+  <main class="admin-shell">
+    <section class="admin-card">
+      <h1>Admin Login</h1>
+      <p>Secure administrator access for the gateway.</p>
+      <div class="error" id="adminError"></div>
+      <form id="adminLoginForm">
+        <label>Email
+          <input id="adminEmail" type="email" autocomplete="username">
+        </label>
+        <label>Password
+          <div class="row">
+            <input id="adminPassword" type="password" autocomplete="current-password">
+            <button type="button" class="ghost" id="toggleAdminPassword">Show</button>
+          </div>
+        </label>
+        <div class="actions">
+          <button type="submit" class="primary">Login</button>
+          <a class="ghost secondary-link" href="/">Return to citizen gateway</a>
+        </div>
+      </form>
+    </section>
+  </main>
+  <script>
+    const form = document.getElementById('adminLoginForm');
+    const errorBox = document.getElementById('adminError');
+    const password = document.getElementById('adminPassword');
+    document.getElementById('toggleAdminPassword').addEventListener('click', () => {
+      password.type = password.type === 'password' ? 'text' : 'password';
+    });
+    form.addEventListener('submit', async (event) => {
+      event.preventDefault();
+      errorBox.textContent = '';
+      const res = await fetch('/admin/login', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        credentials: 'same-origin',
+        body: JSON.stringify({
+          email: document.getElementById('adminEmail').value,
+          password: password.value
+        })
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        errorBox.textContent = data.error || 'Invalid credentials.';
+        return;
+      }
+      location.href = '/admin';
+    });
+  </script>
+</body>
+</html>

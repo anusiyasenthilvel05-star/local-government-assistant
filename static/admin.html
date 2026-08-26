@@ -1,0 +1,806 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Admin Dashboard - Tamil Nadu Local Government Service Gateway</title>
+  <link rel="stylesheet" href="/static/styles.css">
+  <style>
+    .admin-shell { min-height: 100vh; background: var(--bg); color: var(--ink); }
+    .admin-top {
+      display: flex; justify-content: space-between; align-items: center; gap: 16px;
+      padding: 20px 24px; border-bottom: 1px solid var(--line); background: var(--panel);
+      position: sticky; top: 0; z-index: 5;
+    }
+    .admin-title h1 { margin: 0; font-size: 26px; }
+    .admin-title p { margin: 4px 0 0; color: var(--muted); }
+    .admin-nav { display: flex; flex-wrap: wrap; gap: 8px; padding: 16px 24px 0; }
+    .admin-nav button {
+      padding: 10px 14px; border-radius: var(--radius); background: var(--panel);
+      border: 1px solid var(--line); color: var(--ink);
+    }
+    .admin-nav button.active { background: var(--primary); color: #fff; border-color: var(--primary); }
+    .admin-main { padding: 20px 24px 28px; }
+    .admin-panel {
+      display: none; background: var(--panel); border: 1px solid var(--line);
+      border-radius: var(--radius); box-shadow: var(--shadow); padding: 18px;
+    }
+    .admin-panel.active { display: block; }
+    .admin-grid { display: grid; gap: 12px; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); }
+    .metric {
+      padding: 16px; border: 1px solid var(--line); border-radius: var(--radius);
+      background: var(--panel-2);
+    }
+    .metric span { display: block; color: var(--muted); font-size: 13px; }
+    .metric strong { display: block; font-size: 28px; margin-top: 6px; }
+    .toolbar { display: flex; flex-wrap: wrap; gap: 10px; margin: 0 0 14px; }
+    .toolbar input, .toolbar select {
+      min-width: 220px; padding: 12px 14px; border: 1px solid var(--line);
+      border-radius: var(--radius); background: var(--panel); color: var(--ink);
+    }
+    .table-wrap { overflow-x: auto; }
+    table { width: 100%; border-collapse: collapse; }
+    th, td { text-align: left; border-bottom: 1px solid var(--line); padding: 10px 8px; vertical-align: top; }
+    th { color: var(--muted); font-size: 13px; font-weight: 700; }
+    .muted { color: var(--muted); }
+    .error { color: var(--accent); min-height: 20px; margin: 0 0 12px; }
+    .pill { display: inline-flex; padding: 3px 8px; border-radius: 999px; background: var(--panel-2); border: 1px solid var(--line); font-size: 12px; }
+    .detail-grid { display: grid; gap: 12px; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); }
+    .detail-box { padding: 12px 14px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--panel-2); }
+    .detail-box span { display: block; color: var(--muted); font-size: 12px; margin-bottom: 4px; }
+    .detail-box strong { display: block; word-break: break-word; }
+    dialog.admin-dialog { border: 0; border-radius: var(--radius); max-width: min(760px, 94vw); width: 100%; box-shadow: var(--shadow); background: var(--panel); color: var(--ink); }
+    dialog.admin-dialog::backdrop { background: rgba(0,0,0,.45); }
+    .dialog-body { padding: 20px; }
+    .dialog-head { display: flex; justify-content: space-between; gap: 12px; align-items: start; margin-bottom: 16px; }
+    .dialog-head h2 { margin: 0; }
+    .dialog-actions { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 16px; }
+    .dialog-actions input, .dialog-actions textarea {
+      width: 100%; padding: 12px 14px; border: 1px solid var(--line);
+      border-radius: var(--radius); background: var(--panel); color: var(--ink);
+    }
+    .dialog-form-grid {
+      display: grid;
+      gap: 12px;
+      grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+    }
+    .dialog-form-grid label,
+    .dialog-actions label {
+      display: block;
+    }
+    @media (max-width: 720px) {
+      .admin-top, .admin-main, .admin-nav { padding-left: 14px; padding-right: 14px; }
+      .toolbar input, .toolbar select { min-width: 100%; flex: 1 1 100%; }
+    }
+  </style>
+</head>
+<body>
+  <div class="admin-shell">
+    <header class="admin-top">
+      <div class="admin-title">
+        <h1>Admin Dashboard</h1>
+        <p id="adminUser">Loading admin session...</p>
+      </div>
+      <div class="top-actions">
+        <a class="ghost" href="/">Citizen Site</a>
+        <button class="primary" id="logoutButton">Logout</button>
+      </div>
+    </header>
+
+    <nav class="admin-nav" id="adminNav">
+      <button class="active" data-panel="overview">Overview</button>
+      <button data-panel="services">Services</button>
+      <button data-panel="broken">Broken Link Reports</button>
+      <button data-panel="feedback">Feedback</button>
+      <button data-panel="ratings">Ratings</button>
+      <button data-panel="history">Link History</button>
+    </nav>
+
+    <main class="admin-main">
+      <div class="error" id="adminError"></div>
+
+      <section class="admin-panel active" id="panel-overview">
+        <div class="admin-grid" id="metrics"></div>
+      </section>
+
+      <section class="admin-panel" id="panel-services">
+        <div class="admin-grid" id="serviceMetrics" style="margin-bottom:14px;"></div>
+        <div class="toolbar">
+          <input id="serviceSearch" placeholder="Search services">
+          <select id="serviceCategory">
+            <option value="">All categories</option>
+          </select>
+          <select id="serviceStatus">
+            <option value="">All statuses</option>
+            <option value="active">Active</option>
+            <option value="inactive">Inactive</option>
+            <option value="information_only">Information Only</option>
+          </select>
+          <select id="serviceAuditFilter">
+            <option value="">All</option>
+            <option value="verified">Verified</option>
+            <option value="missing">Missing</option>
+            <option value="unverified">Unverified</option>
+            <option value="information_only">Information Only</option>
+          </select>
+          <button class="primary" id="addServiceButton" type="button">+ Add Service</button>
+        </div>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Service</th><th>Category</th><th>Department</th><th>Official Website</th><th>Status</th><th>Verification</th><th>Updated</th><th>Actions</th>
+              </tr>
+            </thead>
+            <tbody id="servicesBody"></tbody>
+          </table>
+        </div>
+      </section>
+
+      <section class="admin-panel" id="panel-broken">
+        <div class="toolbar">
+          <select id="brokenStatus">
+            <option value="">All statuses</option>
+            <option value="pending">Pending</option>
+            <option value="reviewing">Reviewing</option>
+            <option value="resolved">Resolved</option>
+            <option value="rejected">Rejected</option>
+          </select>
+        </div>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Report ID</th><th>Service</th><th>Reported URL</th><th>Message</th><th>Status</th><th>Created</th>
+              </tr>
+            </thead>
+            <tbody id="brokenBody"></tbody>
+          </table>
+        </div>
+      </section>
+
+      <section class="admin-panel" id="panel-feedback">
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Feedback ID</th><th>Type</th><th>Message</th><th>User</th><th>Service</th><th>Date</th>
+              </tr>
+            </thead>
+            <tbody id="feedbackBody"></tbody>
+          </table>
+        </div>
+      </section>
+
+      <section class="admin-panel" id="panel-ratings">
+        <p class="muted" id="ratingsNote">Loading ratings...</p>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Rating ID</th><th>Service</th><th>Rating</th><th>Date</th><th>Note</th>
+              </tr>
+            </thead>
+            <tbody id="ratingsBody"></tbody>
+          </table>
+        </div>
+      </section>
+
+      <section class="admin-panel" id="panel-history">
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Service</th><th>Old URL</th><th>New URL</th><th>Changed By</th><th>Changed At</th><th>Reason</th>
+              </tr>
+            </thead>
+            <tbody id="historyBody"></tbody>
+          </table>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <dialog class="admin-dialog" id="brokenDialog">
+    <div class="dialog-body">
+      <div class="dialog-head">
+        <div>
+          <h2 id="brokenDialogTitle">Broken Link Report</h2>
+          <p class="muted" id="brokenDialogSub"></p>
+        </div>
+        <button class="ghost" id="closeBrokenDialog" type="button">Close</button>
+      </div>
+      <div class="detail-grid" id="brokenDetailGrid"></div>
+      <div class="dialog-actions">
+        <label style="width:100%;">Status
+          <select id="brokenStatusEdit">
+            <option value="pending">Pending</option>
+            <option value="reviewing">Reviewing</option>
+            <option value="resolved">Resolved</option>
+            <option value="rejected">Rejected</option>
+          </select>
+        </label>
+        <label style="width:100%;">Admin note
+          <textarea id="brokenAdminNote" rows="3" placeholder="Optional resolution note"></textarea>
+        </label>
+        <div class="row-actions" style="width:100%;">
+          <button class="primary" id="saveBrokenButton" type="button">Save Status</button>
+          <button class="secondary" id="openServiceFromBroken" type="button">Open Service</button>
+        </div>
+        <p class="muted" id="brokenDialogMsg"></p>
+      </div>
+    </div>
+  </dialog>
+
+  <dialog class="admin-dialog" id="serviceDialog">
+    <div class="dialog-body">
+      <div class="dialog-head">
+        <div>
+          <h2 id="serviceDialogTitle">Service</h2>
+          <p class="muted" id="serviceDialogSub"></p>
+        </div>
+        <button class="ghost" id="closeServiceDialog" type="button">Close</button>
+      </div>
+      <div class="detail-grid" id="serviceDetailGrid"></div>
+      <div class="dialog-actions">
+        <div class="dialog-form-grid">
+          <label>Service Name *<input id="editName" type="text" autocomplete="off"></label>
+          <label>Category *<input id="editCategory" type="text" autocomplete="off"></label>
+          <label>Processing Department *<input id="editDepartment" type="text" autocomplete="off"></label>
+          <label>Status
+            <select id="editStatus">
+              <option value="active">Active</option>
+              <option value="inactive">Inactive</option>
+              <option value="information_only">Information Only</option>
+            </select>
+          </label>
+          <label>Description<textarea id="editDescription" rows="3"></textarea></label>
+          <label>Eligibility<textarea id="editEligibility" rows="3"></textarea></label>
+          <label>Required Documents<textarea id="editDocuments" rows="3"></textarea></label>
+          <label>Application Steps<textarea id="editApplicationSteps" rows="3"></textarea></label>
+          <label>Processing Time<input id="editProcessingTime" type="text" autocomplete="off"></label>
+          <label>Fee<input id="editFee" type="text" autocomplete="off"></label>
+          <label>Official Website<input id="editOfficialWebsite" type="url" placeholder="https://"></label>
+          <label>Application URL<input id="editApplicationUrl" type="url" placeholder="https://"></label>
+          <label>Payment URL<input id="editPaymentUrl" type="url" placeholder="https://"></label>
+          <label>Status URL<input id="editStatusUrl" type="url" placeholder="https://"></label>
+          <label>Download URL<input id="editDownloadUrl" type="url" placeholder="https://"></label>
+          <label>Local Body<input id="editLocalBody" type="text" autocomplete="off"></label>
+          <label>Local Bodies<textarea id="editLocalBodies" rows="2" placeholder="Comma-separated"></textarea></label>
+          <label>Tags<textarea id="editTags" rows="2" placeholder="Comma-separated"></textarea></label>
+          <label><input id="editOnlineAvailable" type="checkbox"> Online Available</label>
+          <label><input id="editGatewayOnly" type="checkbox"> Gateway Only</label>
+        </div>
+        <label style="width:100%;">Reason for change
+          <textarea id="editReason" rows="3" placeholder="Why the service was added or changed"></textarea>
+        </label>
+        <div class="row-actions" style="width:100%;">
+          <button class="primary" id="saveServiceButton" type="button">Save Changes</button>
+          <button class="secondary" id="checkUrlButton" type="button">Check URL</button>
+          <button class="ghost" id="deleteServiceButton" type="button">Delete Service</button>
+        </div>
+        <p class="muted" id="serviceDialogMsg"></p>
+      </div>
+    </div>
+  </dialog>
+
+  <script>
+    const errorBox = document.getElementById('adminError');
+    const adminUser = document.getElementById('adminUser');
+    const metrics = document.getElementById('metrics');
+    const serviceMetrics = document.getElementById('serviceMetrics');
+    const servicesBody = document.getElementById('servicesBody');
+    const brokenBody = document.getElementById('brokenBody');
+    const feedbackBody = document.getElementById('feedbackBody');
+    const ratingsBody = document.getElementById('ratingsBody');
+    const historyBody = document.getElementById('historyBody');
+    const serviceSearch = document.getElementById('serviceSearch');
+    const serviceCategory = document.getElementById('serviceCategory');
+    const serviceStatus = document.getElementById('serviceStatus');
+    const serviceAuditFilter = document.getElementById('serviceAuditFilter');
+    const brokenStatus = document.getElementById('brokenStatus');
+    const brokenDialog = document.getElementById('brokenDialog');
+    const brokenDetailGrid = document.getElementById('brokenDetailGrid');
+    const brokenDialogTitle = document.getElementById('brokenDialogTitle');
+    const brokenDialogSub = document.getElementById('brokenDialogSub');
+    const brokenStatusEdit = document.getElementById('brokenStatusEdit');
+    const brokenAdminNote = document.getElementById('brokenAdminNote');
+    const brokenDialogMsg = document.getElementById('brokenDialogMsg');
+    const serviceDialog = document.getElementById('serviceDialog');
+    const serviceDetailGrid = document.getElementById('serviceDetailGrid');
+    const serviceDialogTitle = document.getElementById('serviceDialogTitle');
+    const serviceDialogSub = document.getElementById('serviceDialogSub');
+    const editName = document.getElementById('editName');
+    const editCategory = document.getElementById('editCategory');
+    const editDepartment = document.getElementById('editDepartment');
+    const editStatus = document.getElementById('editStatus');
+    const editDescription = document.getElementById('editDescription');
+    const editEligibility = document.getElementById('editEligibility');
+    const editDocuments = document.getElementById('editDocuments');
+    const editApplicationSteps = document.getElementById('editApplicationSteps');
+    const editProcessingTime = document.getElementById('editProcessingTime');
+    const editFee = document.getElementById('editFee');
+    const editOfficialWebsite = document.getElementById('editOfficialWebsite');
+    const editApplicationUrl = document.getElementById('editApplicationUrl');
+    const editPaymentUrl = document.getElementById('editPaymentUrl');
+    const editStatusUrl = document.getElementById('editStatusUrl');
+    const editDownloadUrl = document.getElementById('editDownloadUrl');
+    const editLocalBody = document.getElementById('editLocalBody');
+    const editLocalBodies = document.getElementById('editLocalBodies');
+    const editTags = document.getElementById('editTags');
+    const editOnlineAvailable = document.getElementById('editOnlineAvailable');
+    const editGatewayOnly = document.getElementById('editGatewayOnly');
+    const editReason = document.getElementById('editReason');
+    const serviceDialogMsg = document.getElementById('serviceDialogMsg');
+    let selectedService = null;
+    let selectedReport = null;
+    let allServices = [];
+    let allReports = [];
+
+    function esc(value) {
+      return String(value ?? '').replace(/[&<>"']/g, ch => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#039;'}[ch]));
+    }
+
+    async function api(path) {
+      const res = await fetch(path, { credentials: 'same-origin' });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || 'Request failed');
+      return data;
+    }
+
+    function setPanel(name) {
+      document.querySelectorAll('.admin-nav button').forEach(btn => btn.classList.toggle('active', btn.dataset.panel === name));
+      document.querySelectorAll('.admin-panel').forEach(panel => panel.classList.remove('active'));
+      document.getElementById(`panel-${name}`).classList.add('active');
+    }
+
+    function metric(label, value, note='') {
+      return `<div class="metric"><span>${esc(label)}</span><strong>${esc(value ?? '—')}</strong><span>${esc(note)}</span></div>`;
+    }
+
+    function renderServices(list) {
+      servicesBody.innerHTML = list.length ? list.map(service => `
+        <tr data-service-id="${esc(service.id)}" style="cursor:pointer;">
+          <td><strong>${esc(service.name)}</strong><div class="muted">${esc(service.id)}</div></td>
+          <td>${esc(service.category)}</td>
+          <td>${esc(service.department || '')}</td>
+          <td>${service.official_website ? `<a href="${esc(service.official_website)}" target="_blank" rel="noopener">Open</a>` : '<span class="muted">—</span>'}</td>
+          <td><span class="pill">${esc(service.status || 'active')}</span></td>
+          <td><span class="pill">${esc(service.verification_status || (service.application_url ? 'verified' : 'missing'))}</span></td>
+          <td class="muted">${esc(service.updated_at || '')}</td>
+          <td class="row-actions">
+            <button class="ghost" data-service-view="${esc(service.id)}" type="button">View</button>
+            <button class="secondary" data-service-edit="${esc(service.id)}" type="button">Edit</button>
+            <button class="ghost" data-service-delete="${esc(service.id)}" type="button">Delete</button>
+          </td>
+        </tr>
+      `).join('') : '<tr><td colspan="8" class="muted">No matching services.</td></tr>';
+    }
+
+    function renderServiceMetrics(list) {
+      const total = list.length;
+      const verified = list.filter(item => item.verification_status === 'verified').length;
+      const missing = list.filter(item => item.verification_status === 'missing').length;
+      const unverified = list.filter(item => item.verification_status === 'unverified').length;
+      const infoOnly = list.filter(item => item.verification_status === 'information_only').length;
+      serviceMetrics.innerHTML = [
+        metric('Total Services', total),
+        metric('Verified Links', verified),
+        metric('Missing Application Links', missing),
+        metric('Unverified Links', unverified),
+        metric('Information Only Services', infoOnly)
+      ].join('');
+    }
+
+    function renderBroken(list) {
+      allReports = list;
+      brokenBody.innerHTML = list.length ? list.map(report => `
+        <tr data-report-id="${esc(report.id)}" style="cursor:pointer;">
+          <td>${esc(report.id)}</td>
+          <td><strong>${esc(report.service_name_snapshot || report.service_id || '')}</strong><div class="muted">${esc(report.service_id || '')}</div></td>
+          <td>${report.reported_url ? `<a href="${esc(report.reported_url)}" target="_blank" rel="noopener">Open</a>` : '<span class="muted">—</span>'}</td>
+          <td class="muted">${esc(report.user_id ?? 'Anonymous')}</td>
+          <td>${esc(report.message)}</td>
+          <td><span class="pill">${esc(report.status)}</span></td>
+          <td class="muted">${esc(report.created_at || '')}</td>
+        </tr>
+      `).join('') : '<tr><td colspan="7" class="muted">No broken-link reports yet.</td></tr>';
+    }
+
+    function renderFeedback(list) {
+      feedbackBody.innerHTML = list.length ? list.map(item => `
+        <tr>
+          <td>${esc(item.id)}</td>
+          <td><span class="pill">${esc(item.type || '')}</span></td>
+          <td>${esc(item.message)}</td>
+          <td class="muted">${esc(item.user_id ?? 'Anonymous')}</td>
+          <td class="muted">${esc(item.service_id || '')}</td>
+          <td class="muted">${esc(item.created_at || '')}</td>
+        </tr>
+      `).join('') : '<tr><td colspan="6" class="muted">No feedback yet.</td></tr>';
+    }
+
+    function renderRatings(data) {
+      if (!data.available) {
+        document.getElementById('ratingsNote').textContent = 'Ratings are not stored in the current database yet.';
+        ratingsBody.innerHTML = '<tr><td colspan="5" class="muted">No dedicated ratings table is available yet.</td></tr>';
+        return;
+      }
+      document.getElementById('ratingsNote').textContent = '';
+      ratingsBody.innerHTML = data.items.length ? data.items.map(item => `
+        <tr>
+          <td>${esc(item.id)}</td>
+          <td>${esc(item.service_id || '')}</td>
+          <td>${esc(item.rating ?? '')}</td>
+          <td>${esc(item.created_at || '')}</td>
+          <td>${esc(item.note || '')}</td>
+        </tr>
+      `).join('') : '<tr><td colspan="5" class="muted">No ratings recorded yet.</td></tr>';
+    }
+
+    function renderHistory(list) {
+      historyBody.innerHTML = list.length ? list.map(item => `
+        <tr>
+          <td>${esc(item.service_id || '')}</td>
+          <td>${item.old_url ? `<a href="${esc(item.old_url)}" target="_blank" rel="noopener">Open</a>` : '<span class="muted">—</span>'}</td>
+          <td>${item.new_url ? `<a href="${esc(item.new_url)}" target="_blank" rel="noopener">Open</a>` : '<span class="muted">—</span>'}</td>
+          <td class="muted">${esc(item.changed_by || '')}</td>
+          <td class="muted">${esc(item.changed_at || '')}</td>
+          <td class="muted">${esc(item.reason || '')}</td>
+        </tr>
+      `).join('') : '<tr><td colspan="6" class="muted">No link changes recorded yet.</td></tr>';
+    }
+
+    function filterServices() {
+      const q = serviceSearch.value.trim().toLowerCase();
+      const category = serviceCategory.value.trim();
+      const status = serviceStatus.value.trim();
+      const audit = serviceAuditFilter.value.trim();
+      const list = allServices.filter(service => {
+        const hay = [service.id, service.name, service.category, service.department, service.description, (service.tags || []).join(' '), service.application_url, service.official_website, service.status, service.updated_at].join(' ').toLowerCase();
+        return (!q || hay.includes(q)) && (!category || service.category === category) && (!status || (service.status || '') === status) && (!audit || service.verification_status === audit);
+      });
+      renderServices(list);
+      renderServiceMetrics(list);
+    }
+
+    function openService(serviceId) {
+      selectedService = allServices.find(s => s.id === serviceId);
+      if (!selectedService) return;
+      serviceDialogTitle.textContent = selectedService.name;
+      serviceDialogSub.textContent = `${selectedService.category} • ${selectedService.id}`;
+      serviceDetailGrid.innerHTML = `
+        <div class="detail-box"><span>Service Name</span><strong>${esc(selectedService.name)}</strong></div>
+        <div class="detail-box"><span>Category</span><strong>${esc(selectedService.category)}</strong></div>
+        <div class="detail-box"><span>Department</span><strong>${esc(selectedService.department || '—')}</strong></div>
+        <div class="detail-box"><span>Description</span><strong>${esc(selectedService.description || '—')}</strong></div>
+        <div class="detail-box"><span>Status</span><strong>${esc(selectedService.status || 'active')}</strong></div>
+        <div class="detail-box"><span>Last Updated</span><strong>${esc(selectedService.updated_at || '—')}</strong></div>
+      `;
+      editName.value = selectedService.name || '';
+      editCategory.value = selectedService.category || '';
+      editDepartment.value = selectedService.department || '';
+      editStatus.value = selectedService.status || 'active';
+      editDescription.value = selectedService.description || '';
+      editEligibility.value = selectedService.eligibility || '';
+      editDocuments.value = selectedService.required_documents || '';
+      editApplicationSteps.value = selectedService.application_steps || '';
+      editProcessingTime.value = selectedService.processing_time || '';
+      editFee.value = selectedService.fee || '';
+      editOfficialWebsite.value = selectedService.official_website || '';
+      editApplicationUrl.value = selectedService.application_url || '';
+      editPaymentUrl.value = selectedService.payment_url || '';
+      editStatusUrl.value = selectedService.status_url || '';
+      editDownloadUrl.value = selectedService.download_url || '';
+      editLocalBody.value = selectedService.local_body || '';
+      editLocalBodies.value = (selectedService.local_bodies || []).join(', ');
+      editTags.value = (selectedService.tags || []).join(', ');
+      editOnlineAvailable.checked = !!selectedService.online_available;
+      editGatewayOnly.checked = !!selectedService.gateway_only;
+      editReason.value = '';
+      serviceDialogMsg.textContent = '';
+      serviceDialog.showModal();
+    }
+
+    function openNewService() {
+      selectedService = null;
+      serviceDialogTitle.textContent = 'Add Service';
+      serviceDialogSub.textContent = 'Create a new database-backed service record.';
+      serviceDetailGrid.innerHTML = '';
+      [editName, editCategory, editDepartment, editDescription, editEligibility, editDocuments, editApplicationSteps, editProcessingTime, editFee, editOfficialWebsite, editApplicationUrl, editPaymentUrl, editStatusUrl, editDownloadUrl, editLocalBody, editLocalBodies, editTags, editReason].forEach(el => el.value = '');
+      editStatus.value = 'active';
+      editOnlineAvailable.checked = true;
+      editGatewayOnly.checked = false;
+      serviceDialogMsg.textContent = '';
+      serviceDialog.showModal();
+    }
+
+    function servicePayload() {
+      return {
+        name: editName.value.trim(),
+        category: editCategory.value.trim(),
+        description: editDescription.value.trim(),
+        department: editDepartment.value.trim(),
+        eligibility: editEligibility.value.trim(),
+        required_documents: editDocuments.value.trim(),
+        application_steps: editApplicationSteps.value.trim(),
+        processing_time: editProcessingTime.value.trim(),
+        fee: editFee.value.trim(),
+        official_website: editOfficialWebsite.value.trim(),
+        application_url: editApplicationUrl.value.trim(),
+        payment_url: editPaymentUrl.value.trim(),
+        status_url: editStatusUrl.value.trim(),
+        download_url: editDownloadUrl.value.trim(),
+        local_body: editLocalBody.value.trim(),
+        local_bodies: editLocalBodies.value.split(',').map(v => v.trim()).filter(Boolean),
+        tags: editTags.value.split(',').map(v => v.trim()).filter(Boolean),
+        online_available: editOnlineAvailable.checked,
+        gateway_only: editGatewayOnly.checked,
+        status: editStatus.value.trim()
+      };
+    }
+
+    function openBrokenReport(reportId) {
+      selectedReport = allReports.find(r => String(r.id) === String(reportId));
+      if (!selectedReport) return;
+      const service = allServices.find(s => s.id === selectedReport.service_id) || {};
+      brokenDialogTitle.textContent = `Report #${selectedReport.id}`;
+      brokenDialogSub.textContent = selectedReport.service_name_snapshot || selectedReport.service_id || '';
+      brokenDetailGrid.innerHTML = `
+        <div class="detail-box"><span>Service</span><strong>${esc(selectedReport.service_name_snapshot || selectedReport.service_id || '')}</strong></div>
+        <div class="detail-box"><span>Current Application URL</span><strong>${esc(service.application_url || 'No application URL')}</strong></div>
+        <div class="detail-box"><span>Reported URL</span><strong>${esc(selectedReport.reported_url || '—')}</strong></div>
+        <div class="detail-box"><span>User</span><strong>${esc(selectedReport.user_id ?? 'Anonymous')}</strong></div>
+        <div class="detail-box"><span>Report Date</span><strong>${esc(selectedReport.created_at || '')}</strong></div>
+        <div class="detail-box"><span>Status</span><strong>${esc(selectedReport.status || '')}</strong></div>
+        <div class="detail-box" style="grid-column:1/-1;"><span>User Message</span><strong>${esc(selectedReport.message || '')}</strong></div>
+      `;
+      brokenStatusEdit.value = selectedReport.status || 'pending';
+      brokenAdminNote.value = selectedReport.admin_note || '';
+      brokenDialogMsg.textContent = '';
+      brokenDialog.showModal();
+    }
+
+    async function load() {
+      try {
+        const me = await api('/api/admin/me');
+        adminUser.textContent = `Authenticated as ${me.email}`;
+        const dashboard = await api('/api/admin/dashboard');
+        metrics.innerHTML = [
+          metric('Total Services', dashboard.services),
+          metric('Total Categories', dashboard.categories),
+          metric('Pending Broken-Link Reports', dashboard.pending_reports),
+          metric('Resolved Broken-Link Reports', dashboard.resolved_reports),
+          metric('Total Feedback', dashboard.feedback),
+          metric('Total Ratings', dashboard.ratings_available ? dashboard.ratings : 'Not available')
+        ].join('');
+
+      const services = await api('/api/admin/services');
+      allServices = services.items || [];
+      renderServiceMetrics(allServices);
+      renderServices(allServices);
+      const categories = [...new Set(allServices.map(s => s.category))].sort();
+      serviceCategory.innerHTML = '<option value="">All categories</option>' + categories.map(c => `<option value="${esc(c)}">${esc(c)}</option>`).join('');
+
+        const broken = await api('/api/admin/broken-links');
+        renderBroken(broken.items || []);
+
+        const feedback = await api('/api/admin/feedback');
+        renderFeedback(feedback.items || []);
+
+        const ratings = await api('/api/admin/ratings');
+        renderRatings(ratings);
+
+        const history = await api('/api/admin/link-history');
+        renderHistory(history.items || []);
+      } catch (err) {
+        errorBox.textContent = err.message || 'Unable to load admin dashboard.';
+        if (/Unauthorized/i.test(err.message || '')) location.href = '/admin/login';
+      }
+    }
+
+    document.getElementById('adminNav').addEventListener('click', (event) => {
+      const button = event.target.closest('button[data-panel]');
+      if (!button) return;
+      setPanel(button.dataset.panel);
+    });
+    servicesBody.addEventListener('click', (event) => {
+      const view = event.target.closest('[data-service-view]');
+      if (view) {
+        const service = allServices.find(item => String(item.id) === String(view.dataset.serviceView));
+        if (service) openService(service.id);
+        return;
+      }
+      const edit = event.target.closest('[data-service-edit]');
+      if (edit) {
+        const service = allServices.find(item => String(item.id) === String(edit.dataset.serviceEdit));
+        if (service) openService(service.id);
+        return;
+      }
+      const del = event.target.closest('[data-service-delete]');
+      if (del) {
+        const service = allServices.find(item => String(item.id) === String(del.dataset.serviceDelete));
+        if (service && confirm(`Are you sure you want to permanently delete this service?\n\n${service.name}\n${service.category}`)) {
+          fetch(`/api/admin/services/${encodeURIComponent(service.id)}`, { method: 'DELETE', credentials: 'same-origin' })
+            .then(async res => {
+              const data = await res.json();
+              if (!res.ok) throw new Error(data.error || 'Unable to delete service.');
+              serviceDialogMsg.textContent = 'Service deleted successfully.';
+              return api('/api/admin/services');
+            })
+            .then(services => {
+              allServices = services.items || [];
+              renderServices(allServices);
+              renderServiceMetrics(allServices);
+              serviceDialog.close();
+              return api('/api/admin/dashboard');
+            })
+            .then(dashboard => {
+              metrics.innerHTML = [
+                metric('Total Services', dashboard.services),
+                metric('Total Categories', dashboard.categories),
+                metric('Pending Broken-Link Reports', dashboard.pending_reports),
+                metric('Resolved Broken-Link Reports', dashboard.resolved_reports),
+                metric('Total Feedback', dashboard.feedback),
+                metric('Total Ratings', dashboard.ratings_available ? dashboard.ratings : 'Not available')
+              ].join('');
+            })
+            .catch(err => { serviceDialogMsg.textContent = err.message || 'Unable to delete service.'; });
+        }
+        return;
+      }
+      const row = event.target.closest('tr[data-service-id]');
+      if (!row) return;
+      openService(row.dataset.serviceId);
+    });
+    brokenBody.addEventListener('click', (event) => {
+      const row = event.target.closest('tr[data-report-id]');
+      if (!row) return;
+      openBrokenReport(row.dataset.reportId);
+    });
+    document.getElementById('closeServiceDialog').addEventListener('click', () => serviceDialog.close());
+    document.getElementById('closeBrokenDialog').addEventListener('click', () => brokenDialog.close());
+    document.getElementById('addServiceButton').addEventListener('click', () => openNewService());
+    document.getElementById('saveServiceButton').addEventListener('click', async () => {
+      const payload = servicePayload();
+      if (!payload.name) { serviceDialogMsg.textContent = 'Service name is required.'; return; }
+      if (!payload.category) { serviceDialogMsg.textContent = 'Category is required.'; return; }
+      if (!payload.description) { serviceDialogMsg.textContent = 'Description is required.'; return; }
+      if (!payload.department) { serviceDialogMsg.textContent = 'Processing department is required.'; return; }
+      try {
+        const method = selectedService ? 'PUT' : 'POST';
+        const endpoint = selectedService ? `/api/admin/services/${encodeURIComponent(selectedService.id)}` : '/api/admin/services';
+        const res = await fetch(endpoint, {
+          method,
+          credentials: 'same-origin',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            ...payload,
+            reason: editReason.value
+          })
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error || 'Unable to save changes.');
+        serviceDialogMsg.textContent = selectedService ? 'Service updated successfully.' : 'Service created successfully.';
+        const services = await api('/api/admin/services');
+        allServices = services.items || [];
+        renderServices(allServices);
+        filterServices();
+        const history = await api('/api/admin/link-history');
+        renderHistory(history.items || []);
+        const dashboard = await api('/api/admin/dashboard');
+        metrics.innerHTML = [
+          metric('Total Services', dashboard.services),
+          metric('Total Categories', dashboard.categories),
+          metric('Pending Broken-Link Reports', dashboard.pending_reports),
+          metric('Resolved Broken-Link Reports', dashboard.resolved_reports),
+          metric('Total Feedback', dashboard.feedback),
+          metric('Total Ratings', dashboard.ratings_available ? dashboard.ratings : 'Not available')
+        ].join('');
+        if (!selectedService) {
+          selectedService = data.service || null;
+        }
+      } catch (err) {
+        serviceDialogMsg.textContent = err.message || 'Unable to save changes.';
+      }
+    });
+    document.getElementById('deleteServiceButton').addEventListener('click', async () => {
+      if (!selectedService) {
+        serviceDialogMsg.textContent = 'Select a service first.';
+        return;
+      }
+      if (!confirm(`Are you sure you want to permanently delete this service?\n\n${selectedService.name}\n${selectedService.category}`)) return;
+      try {
+        const res = await fetch(`/api/admin/services/${encodeURIComponent(selectedService.id)}`, {
+          method: 'DELETE',
+          credentials: 'same-origin'
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error || 'Unable to delete service.');
+        serviceDialogMsg.textContent = 'Service deleted successfully.';
+        serviceDialog.close();
+        const services = await api('/api/admin/services');
+        allServices = services.items || [];
+        renderServices(allServices);
+        filterServices();
+        const dashboard = await api('/api/admin/dashboard');
+        metrics.innerHTML = [
+          metric('Total Services', dashboard.services),
+          metric('Total Categories', dashboard.categories),
+          metric('Pending Broken-Link Reports', dashboard.pending_reports),
+          metric('Resolved Broken-Link Reports', dashboard.resolved_reports),
+          metric('Total Feedback', dashboard.feedback),
+          metric('Total Ratings', dashboard.ratings_available ? dashboard.ratings : 'Not available')
+        ].join('');
+      } catch (err) {
+        serviceDialogMsg.textContent = err.message || 'Unable to delete service.';
+      }
+    });
+    document.getElementById('saveBrokenButton').addEventListener('click', async () => {
+      if (!selectedReport) return;
+      try {
+        const res = await fetch(`/api/admin/broken-links/${encodeURIComponent(selectedReport.id)}`, {
+          method: 'PATCH',
+          credentials: 'same-origin',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            status: brokenStatusEdit.value,
+            admin_note: brokenAdminNote.value
+          })
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error || 'Unable to save report.');
+        brokenDialogMsg.textContent = 'Report updated.';
+        const broken = await api('/api/admin/broken-links');
+        renderBroken(broken.items || []);
+        const dashboard = await api('/api/admin/dashboard');
+        metrics.innerHTML = [
+          metric('Total Services', dashboard.services),
+          metric('Total Categories', dashboard.categories),
+          metric('Pending Broken-Link Reports', dashboard.pending_reports),
+          metric('Resolved Broken-Link Reports', dashboard.resolved_reports),
+          metric('Total Feedback', dashboard.feedback),
+          metric('Total Ratings', dashboard.ratings_available ? dashboard.ratings : 'Not available')
+        ].join('');
+      } catch (err) {
+        brokenDialogMsg.textContent = err.message || 'Unable to save report.';
+      }
+    });
+    document.getElementById('openServiceFromBroken').addEventListener('click', () => {
+      if (!selectedReport) return;
+      const service = allServices.find(s => s.id === selectedReport.service_id);
+      if (service) {
+        brokenDialog.close();
+        openService(service.id);
+      }
+    });
+    document.getElementById('checkUrlButton').addEventListener('click', async () => {
+      const value = editApplicationUrl.value.trim();
+      try {
+        const url = new URL(value);
+        if (!['http:', 'https:'].includes(url.protocol)) throw new Error('Only http and https URLs are allowed.');
+        serviceDialogMsg.textContent = 'URL format looks valid.';
+      } catch {
+        serviceDialogMsg.textContent = 'Invalid URL format.';
+      }
+    });
+    serviceSearch.addEventListener('input', filterServices);
+    serviceCategory.addEventListener('change', filterServices);
+    serviceStatus.addEventListener('change', filterServices);
+    serviceAuditFilter.addEventListener('change', filterServices);
+    brokenStatus.addEventListener('change', async () => {
+      try {
+        const data = await api('/api/admin/broken-links' + (brokenStatus.value ? `?status=${encodeURIComponent(brokenStatus.value)}` : ''));
+        renderBroken(data.items || []);
+      } catch (err) {
+        errorBox.textContent = err.message || 'Unable to load broken-link reports.';
+      }
+    });
+    document.getElementById('logoutButton').addEventListener('click', async () => {
+      await fetch('/admin/logout', { method: 'POST', credentials: 'same-origin' });
+      location.href = '/admin/login';
+    });
+    load();
+  </script>
+</body>
+</html>

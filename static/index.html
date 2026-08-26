@@ -1,0 +1,373 @@
+﻿<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Tamil Nadu Local Government Service Gateway</title>
+  <link rel="stylesheet" href="/static/styles.css">
+</head>
+<body>
+  <div class="shell">
+    <aside class="sidebar">
+      <div class="brand">
+        <div class="brand-mark">TN</div>
+        <div>
+          <strong data-i18n="brand">TN Local Service Gateway</strong>
+          <span data-i18n="brandSub">Official links, one organized place</span>
+        </div>
+      </div>
+
+      <nav class="nav" id="nav">
+        <button class="active" data-view="dashboard"><span>⌂</span><b data-i18n="dashboard">Dashboard</b></button>
+        <button data-view="directory"><span>▦</span><b data-i18n="directory">Service Directory</b></button>
+        <button data-view="profile"><span>#</span><b data-i18n="profile">Profile Vault</b></button>
+        <button data-view="accounts"><span>@</span><b data-i18n="accounts">Portal Accounts</b></button>
+        <button data-view="documents"><span>□</span><b data-i18n="documents">Documents</b></button>
+        <button data-view="bookmarks"><span>★</span><b data-i18n="bookmarks">Saved Services</b></button>
+        <button data-view="recent"><span>↺</span><b data-i18n="recent">Recently Visited</b></button>
+        <button data-view="localBodies"><span>⊞</span><b data-i18n="localBodies">Local Bodies</b></button>
+        <button data-view="emergency"><span>!</span><b data-i18n="emergency">Emergency</b></button>
+        <button data-view="feedback"><span>?</span><b data-i18n="feedback">Feedback</b></button>
+        <button data-view="settings"><span>⚙</span><b data-i18n="settings">Settings</b></button>
+      </nav>
+
+      <div class="assistant-mini">
+        <span data-i18n="gatewayOnly">Gateway only. Official websites complete all transactions.</span>
+      </div>
+    </aside>
+
+    <main class="main">
+      <header class="topbar">
+        <div>
+          <p class="eyebrow" data-i18n="eyebrow">Information and navigation platform only</p>
+          <h1 id="pageTitle">Dashboard</h1>
+        </div>
+        <div class="top-actions">
+          <label class="language-toggle">
+            <span>EN</span>
+            <input id="languageToggle" type="checkbox">
+            <i></i>
+            <span>தமிழ்</span>
+          </label>
+          <button class="ghost" id="darkModeButton" data-i18n="darkMode">Dark Mode</button>
+          <a class="ghost" href="/admin/login">Admin</a>
+          <button class="ghost" id="loginOpen" data-i18n="login">Login</button>
+          <button class="secondary" id="signupOpen">Signup</button>
+          <button class="primary" id="logoutButton" hidden data-i18n="logout">Logout</button>
+        </div>
+      </header>
+
+      <section id="dashboard" class="view active"></section>
+      <section id="directory" class="view"></section>
+      <section id="profile" class="view"></section>
+      <section id="accounts" class="view"></section>
+      <section id="documents" class="view"></section>
+      <section id="bookmarks" class="view"></section>
+      <section id="recent" class="view"></section>
+      <section id="localBodies" class="view"></section>
+      <section id="emergency" class="view"></section>
+      <section id="feedback" class="view"></section>
+      <section id="settings" class="view"></section>
+    </main>
+  </div>
+
+  <dialog id="serviceDialog">
+    <div class="dialog-card service-detail">
+      <div class="dialog-head">
+        <div>
+          <strong id="serviceTitle">Service</strong>
+          <span id="serviceDept"></span>
+        </div>
+        <button class="icon" id="closeServiceDialog">×</button>
+      </div>
+      <div id="serviceBody"></div>
+    </div>
+  </dialog>
+
+  <dialog id="authDialog">
+    <form method="dialog" class="dialog-card" autocomplete="off">
+      <div class="dialog-head">
+        <div>
+          <strong id="authTitle">Login</strong>
+          <span id="authSub">Access saved services and secure vault.</span>
+        </div>
+        <button class="icon" value="cancel">×</button>
+      </div>
+      <div class="auth-grid single" id="loginPanel">
+        <div>
+          <label>Email<input id="loginEmail" type="email" autocomplete="off" autocapitalize="off" spellcheck="false"></label>
+          <label>Password
+            <div class="password-wrap"><input id="loginPassword" type="password" autocomplete="new-password" autocapitalize="off" spellcheck="false"><button type="button" data-toggle-password="loginPassword">Show</button></div>
+          </label>
+          <button type="button" class="primary wide" id="loginButton" data-i18n="login">Login</button>
+          <button type="button" class="ghost wide" id="googleLoginButton">Continue with Google</button>
+          <button type="button" class="ghost wide" id="forgotPasswordButton">Forgot Password?</button>
+        </div>
+      </div>
+      <div class="auth-grid single" id="signupPanel" hidden>
+        <div>
+          <label>Name<input id="regName" placeholder="Your name"></label>
+          <label>Email / Username<input id="regEmail" type="email" placeholder="name@example.com" autocomplete="off" autocapitalize="off" spellcheck="false"></label>
+          <label>Password
+            <div class="password-wrap"><input id="regPassword" type="password" placeholder="At least 6 characters" autocomplete="new-password" autocapitalize="off" spellcheck="false"><button type="button" data-toggle-password="regPassword">Show</button></div>
+          </label>
+          <label>Confirm Password
+            <div class="password-wrap"><input id="regConfirmPassword" type="password" placeholder="Re-enter password" autocomplete="new-password" autocapitalize="off" spellcheck="false"><button type="button" data-toggle-password="regConfirmPassword">Show</button></div>
+          </label>
+          <button type="button" class="secondary wide" id="registerButton" data-i18n="register">Register</button>
+          <button type="button" class="ghost wide" id="googleLoginButtonSignup">Continue with Google</button>
+        </div>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog id="forgotDialog">
+    <form method="dialog" class="dialog-card compact-dialog" autocomplete="off">
+      <div class="dialog-head">
+        <div>
+          <strong>Forgot Password</strong>
+          <span>We will send a secure reset link if the account exists.</span>
+        </div>
+        <button class="icon" value="cancel">×</button>
+      </div>
+      <div class="form-panel no-shadow">
+        <label>Email<input id="forgotEmail" type="email" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="name@example.com"></label>
+        <button type="button" class="primary wide" id="sendResetButton">Send Reset Link</button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog id="feedbackDialog">
+    <form method="dialog" class="dialog-card compact-dialog">
+      <div class="dialog-head">
+        <div>
+          <strong id="feedbackTitle">Report Broken Link</strong>
+          <span data-i18n="feedbackSub">This feedback helps maintain the gateway directory.</span>
+        </div>
+        <button class="icon" value="cancel">×</button>
+      </div>
+      <div class="form-panel no-shadow">
+        <label>Message<textarea id="feedbackMessage" placeholder="Describe the issue"></textarea></label>
+        <button type="button" class="primary wide" id="submitFeedback">Submit</button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog id="voiceSearchDialog">
+    <div class="dialog-card compact-dialog voice-dialog">
+      <div class="dialog-head">
+        <div>
+          <strong>Voice Search</strong>
+          <span>Turn the microphone on, speak a service name, and the search box will update automatically.</span>
+        </div>
+        <button class="icon" id="closeVoiceSearchDialog" type="button">×</button>
+      </div>
+      <div class="form-panel no-shadow">
+        <div class="row-actions">
+          <button class="primary voice-mic-btn" id="voiceMicToggle" type="button">🎤 Mic On</button>
+          <button class="ghost voice-stop-btn" id="voiceSearchStop" type="button">Off</button>
+        </div>
+        <p class="meta" id="voiceSearchStatus">Mic is off.</p>
+      </div>
+    </div>
+  </dialog>
+
+  <dialog id="portalAccountDialog">
+    <form method="dialog" class="dialog-card compact-dialog" autocomplete="off">
+      <div class="dialog-head">
+        <div>
+          <strong id="portalDialogTitle">Portal Note</strong>
+          <span id="portalDialogSub">View or edit the saved portal account note.</span>
+        </div>
+        <button class="icon" value="cancel" type="submit">×</button>
+      </div>
+      <div class="form-panel no-shadow">
+        <input type="hidden" id="portalAccountId">
+        <label>Official portal name<input id="portalNameInput" type="text" autocomplete="off"></label>
+        <label>Official URL<input id="portalUrlInput" type="url" autocomplete="off"></label>
+        <label>Username / registered mobile / email<input id="portalUsernameInput" type="text" autocomplete="off"></label>
+        <label>Password hint only<input id="portalPasswordHintInput" type="text" autocomplete="off"></label>
+        <label>Account status<select id="portalAccountStatusInput">
+          <option>Not created</option>
+          <option>Created</option>
+          <option>OTP required</option>
+          <option>Needs update</option>
+        </select></label>
+        <label>Notes<textarea id="portalNotesInput" rows="3"></textarea></label>
+        <div class="row-actions">
+          <button class="primary" id="portalSaveButton" type="button">Save</button>
+          <button class="secondary" id="portalOpenButton" type="button">Open Official Login</button>
+        </div>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog id="documentDialog">
+    <form method="dialog" class="dialog-card compact-dialog" autocomplete="off">
+      <div class="dialog-head">
+        <div>
+          <strong id="documentDialogTitle">Document Name</strong>
+          <span id="documentDialogSub">View or edit the saved document note and file.</span>
+        </div>
+        <button class="icon" value="cancel" type="submit">×</button>
+      </div>
+      <div class="form-panel no-shadow">
+        <input type="hidden" id="documentId">
+        <label>Document type<input id="documentTypeInput" type="text" autocomplete="off"></label>
+        <label>Document number hint<input id="documentNumberHintInput" type="text" autocomplete="off"></label>
+        <label>File location note<input id="documentFileLocationInput" type="text" autocomplete="off"></label>
+        <label>Issuing authority<input id="documentAuthorityInput" type="text" autocomplete="off"></label>
+        <label>Expiry date<input id="documentExpiryInput" type="date"></label>
+        <label>Notes<textarea id="documentNotesInput" rows="3"></textarea></label>
+        <div class="file-preview" id="documentPreviewBox"></div>
+        <div class="row-actions">
+          <button class="secondary" id="documentOpenButton" type="button">View / Open</button>
+          <button class="ghost" id="documentDownloadButton" type="button">Download</button>
+          <button class="primary" id="documentSaveButton" type="button">Save</button>
+        </div>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog id="vaultDialog">
+    <form method="dialog" class="dialog-card compact-dialog">
+      <div class="dialog-head">
+        <div>
+          <strong id="vaultTitle">Unlock Secure Vault</strong>
+          <span id="vaultSub">Enter your vault PIN to view profile, accounts and documents.</span>
+        </div>
+        <button class="icon" value="cancel">×</button>
+      </div>
+      <div class="form-panel no-shadow">
+        <label>Vault PIN
+          <div class="password-wrap"><input id="vaultPin" type="password" inputmode="numeric" autocomplete="off" autocapitalize="off" spellcheck="false"><button type="button" data-toggle-password="vaultPin">Show</button></div>
+        </label>
+        <div id="vaultPatternWrap" hidden>
+          <label>Connect the dots</label>
+          <div class="pattern-grid" id="vaultPatternGrid"></div>
+          <div class="row-actions">
+            <button type="button" class="ghost" data-clear-pattern="vault">Clear pattern</button>
+          </div>
+        </div>
+        <button type="button" class="primary wide" id="unlockVaultButton">Unlock</button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog id="settingsDialog">
+  <form method="dialog" class="dialog-card compact-dialog" autocomplete="off">
+    <div class="dialog-head">
+      <div>
+        <strong>Security Settings</strong>
+        <span id="securityDialogSubtitle">Create or change your lock</span>
+      </div>
+      <button class="icon" value="cancel" type="submit">×</button>
+    </div>
+
+    <div class="security-dialog">
+      <aside class="security-rail">
+        <div class="security-summary">
+          <span class="meta">Current lock</span>
+          <strong id="securitySummaryTitle">Not set</strong>
+          <p id="securitySummaryText">Enter New PIN and Confirm PIN, then Save PIN.</p>
+        </div>
+        <div class="security-cta">
+          <button type="button" class="primary wide" id="saveSecurityButton">Save PIN</button>
+          <button type="button" class="ghost wide" id="disableSecurityButton">Disable Lock</button>
+        </div>
+      </aside>
+
+      <div class="security-form">
+        <div class="form-panel no-shadow">
+
+          <!-- Hidden radios: JS sets pin/pattern. Do not remove. -->
+          <div hidden>
+            <input type="radio" name="lockMethod" value="none">
+            <input type="radio" name="lockMethod" value="pin" checked>
+            <input type="radio" name="lockMethod" value="pattern">
+          </div>
+
+          <!-- Current credential (only when changing existing lock) -->
+          <label id="securityCurrentLabel" hidden>
+            Current PIN
+            <input id="securityCurrentSecret" type="password" inputmode="numeric"
+                   autocomplete="off" autocapitalize="off" spellcheck="false"
+                   placeholder="Enter current PIN">
+          </label>
+
+          <div id="securityCurrentPatternWrap" hidden>
+            <label>Current pattern</label>
+            <div class="pattern-grid" id="securityCurrentPatternGrid"></div>
+            <div class="row-actions">
+              <button type="button" class="ghost" data-clear-pattern="security-current">Clear pattern</button>
+            </div>
+          </div>
+
+          <!-- PIN fields -->
+          <label id="securityNewLabel">
+            New PIN
+            <input id="securityNewSecret" type="password" inputmode="numeric"
+                   autocomplete="off" autocapitalize="off" spellcheck="false"
+                   placeholder="Enter new PIN (min 4 digits)">
+          </label>
+
+          <label id="securityConfirmPinLabel">
+            Confirm PIN
+            <input id="securityConfirmSecret" type="password" inputmode="numeric"
+                   autocomplete="off" autocapitalize="off" spellcheck="false"
+                   placeholder="Re-enter new PIN">
+          </label>
+
+          <!-- Pattern fields -->
+          <div id="securityPatternWrap" hidden>
+            <div class="pattern-stack">
+              <div>
+                <label>Create Pattern</label>
+                <div class="pattern-grid" id="securityPatternGrid"></div>
+                <div class="row-actions">
+                  <button type="button" class="ghost" data-clear-pattern="security-new">Clear pattern</button>
+                </div>
+              </div>
+              <div>
+                <label>Confirm Pattern</label>
+                <div class="pattern-grid" id="securityPatternConfirmGrid"></div>
+                <div class="row-actions">
+                  <button type="button" class="ghost" data-clear-pattern="security-confirm">Clear confirm</button>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <label>
+            Unlock timeout (minutes)
+            <input id="securityUnlockTimeout" type="number" min="5" max="240" value="20">
+          </label>
+
+        </div>
+      </div>
+    </div>
+  </form>
+</dialog>
+
+  <div class="ai-panel" id="aiPanel" aria-hidden="true">
+    <div class="ai-head">
+      <div>
+        <strong>AI Guidance</strong>
+        <span>Service links, departments and document guidance</span>
+      </div>
+      <button class="icon" id="closeAi">×</button>
+    </div>
+    <div class="ai-log" id="aiLog"></div>
+    <div class="ai-input">
+      <button class="mic" id="aiMicButton">🎙</button>
+      <input id="aiText" placeholder="Ask about water connection, Chitta, birth certificate...">
+      <button class="primary" id="aiAskButton">Ask</button>
+    </div>
+  </div>
+
+  <div id="toast" class="toast"></div>
+  <input id="qrFile" type="file" accept="image/*" capture="environment" hidden>
+  <script src="/static/app.js"></script>
+</body>
+</html>
+

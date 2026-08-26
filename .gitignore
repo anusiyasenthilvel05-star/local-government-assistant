@@ -1,0 +1,15 @@
+.env
+.env.*
+!.env.example
+
+__pycache__/
+*.pyc
+
+server.err.log
+server.out.log
+
+*.db
+*.sqlite
+*.sqlite3
+
+user_uploads/

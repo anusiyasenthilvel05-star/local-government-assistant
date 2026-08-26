@@ -1,0 +1,25 @@
+DELETE FROM services
+WHERE (name, category) IN (
+  ('Asset Register','public_records'),
+  ('Birth Certificate','certificates'),
+  ('Birth Registration','citizen_services'),
+  ('Building Completion Certificate','certificates'),
+  ('Building License','certificates'),
+  ('Building Plan Approval','property_land'),
+  ('Death Certificate','certificates'),
+  ('Death Registration','citizen_services'),
+  ('Garbage Complaint','waste_management'),
+  ('Layout Approval','property_land'),
+  ('Occupancy Certificate','certificates'),
+  ('Property Name Transfer','property_tax'),
+  ('Property Tax Receipt','certificates'),
+  ('Reconnection','water_supply'),
+  ('Road Cutting Permission','certificates'),
+  ('Sewer Tax','tax_dashboard'),
+  ('Street Vendor License','trade_business'),
+  ('Tax Assessment','property_tax'),
+  ('Trade License Certificate','trade_business'),
+  ('Water Bill Payment','water_supply'),
+  ('Water Complaint','water_supply'),
+  ('Water Tax','water_supply')
+);
