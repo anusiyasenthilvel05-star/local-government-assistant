@@ -57,6 +57,19 @@
         </div>
       </header>
 
+      <section id="bootstrapState" class="bootstrap-state" role="status" aria-live="polite">
+        <div class="bootstrap-card">
+          <div class="bootstrap-spinner" aria-hidden="true"></div>
+          <p>Loading...</p>
+          <p>Loading TN Local Government Services...</p>
+          <div class="bootstrap-error" hidden>
+            <p>Unable to load services</p>
+            <p>Please check your connection and try again.</p>
+            <button class="primary" type="button" id="bootstrapRetry">Retry</button>
+          </div>
+        </div>
+      </section>
+
       <section id="dashboard" class="view active"></section>
       <section id="directory" class="view"></section>
       <section id="profile" class="view"></section>
@@ -100,7 +113,7 @@
             <div class="password-wrap"><input id="loginPassword" type="password" autocomplete="new-password" autocapitalize="off" spellcheck="false"><button type="button" data-toggle-password="loginPassword">Show</button></div>
           </label>
           <button type="button" class="primary wide" id="loginButton" data-i18n="login">Login</button>
-          <button type="button" class="ghost wide" id="googleLoginButton">Continue with Google</button>
+          <button type="button" class="ghost wide" id="googleLoginButton">Login with Google</button>
           <button type="button" class="ghost wide" id="forgotPasswordButton">Forgot Password?</button>
         </div>
       </div>
@@ -115,7 +128,7 @@
             <div class="password-wrap"><input id="regConfirmPassword" type="password" placeholder="Re-enter password" autocomplete="new-password" autocapitalize="off" spellcheck="false"><button type="button" data-toggle-password="regConfirmPassword">Show</button></div>
           </label>
           <button type="button" class="secondary wide" id="registerButton" data-i18n="register">Register</button>
-          <button type="button" class="ghost wide" id="googleLoginButtonSignup">Continue with Google</button>
+          <button type="button" class="ghost wide" id="googleLoginButtonSignup">Register with Google</button>
         </div>
       </div>
     </form>

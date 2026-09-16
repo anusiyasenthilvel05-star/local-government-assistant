@@ -69,6 +69,63 @@ a {
   min-height: 100vh;
 }
 
+.main {
+  position: relative;
+}
+
+.bootstrap-state {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  padding: 28px;
+  background: color-mix(in srgb, var(--bg) 92%, transparent);
+  z-index: 5;
+}
+
+.bootstrap-card {
+  width: min(420px, 100%);
+  padding: 28px 26px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--panel);
+  box-shadow: var(--shadow);
+  text-align: center;
+  display: grid;
+  gap: 12px;
+  justify-items: center;
+}
+
+.bootstrap-card strong {
+  font-size: 18px;
+}
+
+.bootstrap-card p {
+  margin: 0;
+  color: var(--muted);
+  line-height: 1.45;
+}
+
+.bootstrap-spinner {
+  width: 42px;
+  height: 42px;
+  border-radius: 50%;
+  border: 4px solid color-mix(in srgb, var(--primary) 22%, transparent);
+  border-top-color: var(--primary);
+  animation: bootstrap-spin 0.9s linear infinite;
+}
+
+.bootstrap-error {
+  display: grid;
+  gap: 10px;
+  justify-items: center;
+  padding-top: 4px;
+}
+
+@keyframes bootstrap-spin {
+  to { transform: rotate(360deg); }
+}
+
 .sidebar {
   position: sticky;
   top: 0;
@@ -400,6 +457,35 @@ body.dark .policy-banner {
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 16px;
   margin-bottom: 16px;
+}
+
+.settings-profile-card {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  margin-bottom: 16px;
+}
+
+.settings-profile-avatar {
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  flex: 0 0 44px;
+  background: var(--accent);
+  color: #fff;
+  font-weight: 800;
+}
+
+.settings-profile-card strong {
+  display: block;
+  margin-top: 2px;
+}
+
+.settings-profile-card p {
+  margin: 3px 0 0;
+  color: var(--muted);
 }
 
 .settings-card {

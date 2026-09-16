@@ -18,8 +18,47 @@ const state = {
   voiceRecognition: null,
   selectedPortalAccount: null,
   selectedDocument: null,
-  expiryNotified: {}
+  expiryNotified: {},
+  bootstrapPromise: null
 };
+const pendingRequests = new Map();
+
+function clearPrivateSessionState(renderNow = true) {
+  state.data = {
+    ...state.data,
+    user: null,
+    settings: null,
+    bookmarks: [],
+    recent: [],
+    myBrokenLinkReports: [],
+    profile: null,
+    portalAccounts: [],
+    documents: [],
+    vaultConfigured: false,
+    vaultUnlocked: false
+  };
+  state.activeServiceId = "";
+  state.aiContextServiceId = "";
+  state.selectedPortalAccount = null;
+  state.selectedDocument = null;
+  state.vaultAccessView = "";
+  if (renderNow) render();
+}
+
+async function runButtonAction(button, busyLabel, action) {
+  if (!button || button.dataset.busy === "true") return;
+  const originalLabel = button.textContent;
+  button.dataset.busy = "true";
+  button.disabled = true;
+  if (busyLabel) button.textContent = busyLabel;
+  try {
+    return await action();
+  } finally {
+    button.disabled = false;
+    button.dataset.busy = "false";
+    button.textContent = originalLabel;
+  }
+}
 
 const i18n = {
   en: {
@@ -111,21 +150,71 @@ function esc(value) {
 }
 
 async function api(path, options = {}) {
-  const res = await fetch(path, {
-    credentials: "same-origin",
-    headers: { "Content-Type": "application/json" },
-    ...options
-  });
-  const payload = await res.json();
-  if (!res.ok) throw new Error(payload.error || "Request failed");
-  return payload;
+  const method = String(options.method || "GET").toUpperCase();
+  const dedupeKey = options.dedupeKey || (method === "GET" ? "" : `${method}:${path}`);
+  if (dedupeKey && pendingRequests.has(dedupeKey)) return pendingRequests.get(dedupeKey);
+  const request = (async () => {
+    const res = await fetch(path, {
+      credentials: "same-origin",
+      ...options,
+      headers: { "Content-Type": "application/json", ...(options.headers || {}) }
+    });
+    const payload = await res.json();
+    if (!res.ok) throw new Error(payload.error || "Request failed");
+    return payload;
+  })();
+  if (!dedupeKey) return request;
+  pendingRequests.set(dedupeKey, request);
+  try {
+    return await request;
+  } finally {
+    if (pendingRequests.get(dedupeKey) === request) pendingRequests.delete(dedupeKey);
+  }
 }
 
 async function load() {
-  state.data = await api("/api/bootstrap");
+  if (state.bootstrapPromise) return state.bootstrapPromise;
+  const stateEl = document.getElementById("bootstrapState");
+  const errorEl = stateEl?.querySelector(".bootstrap-error");
+  if (stateEl) stateEl.hidden = false;
+  if (errorEl) errorEl.hidden = true;
+
+  state.bootstrapPromise = (async () => {
+    try {
+      const previousUserId = state.data.user?.id || null;
+      const nextData = await api("/api/bootstrap");
+      if (previousUserId && previousUserId !== (nextData.user?.id || null)) {
+        clearPrivateSessionState(false);
+      }
+      state.data = nextData;
+      applyPreferences();
+      render();
+      handleAuthParams();
+      if (stateEl) stateEl.hidden = true;
+    } catch (err) {
+      if (stateEl) stateEl.hidden = false;
+      if (errorEl) errorEl.hidden = false;
+      const spinner = stateEl?.querySelector(".bootstrap-spinner");
+      const title = stateEl?.querySelector(".bootstrap-card strong");
+      const text = stateEl?.querySelector(".bootstrap-card > p");
+      if (spinner) spinner.hidden = true;
+      if (title) title.textContent = "Unable to load services";
+      if (text) text.textContent = "Please check your connection and try again.";
+      throw err;
+    } finally {
+      state.bootstrapPromise = null;
+    }
+  })();
+
+  return state.bootstrapPromise;
+}
+
+async function refreshPrivateData() {
+  const nextData = await api("/api/bootstrap/private");
+  state.data = { ...state.data, ...nextData, services: state.data.services };
   applyPreferences();
   render();
-  handleAuthParams();
+  return state.data;
 }
 
 function handleAuthParams() {
@@ -141,6 +230,8 @@ function handleAuthParams() {
     google_state_expired: "Google sign-in request expired.",
     google_failed: "Google sign-in is temporarily unavailable.",
     google_missing_email: "Google account did not return a verified email.",
+    google_exists: "An account already exists for this Google email. Please use Login with Google.",
+    google_unregistered: "No account exists for this Google email. Please register first.",
   };
   if (messages[auth]) toast(messages[auth]);
   window.history.replaceState({}, document.title, window.location.pathname);
@@ -789,6 +880,14 @@ const statusText = !configured
   ];
 
   document.getElementById("settings").innerHTML = `
+    <div class="panel settings-profile-card">
+      <div class="settings-profile-avatar" aria-hidden="true">${esc((user.name || user.email || "U").trim().charAt(0).toUpperCase())}</div>
+      <div>
+        <span class="meta">Signed-in account</span>
+        <strong>${esc(user.name || "Gateway user")}</strong>
+        <p>${esc(user.email || "")}</p>
+      </div>
+    </div>
     <div class="settings-grid">
       <div class="panel settings-card">
         <span class="card-kicker">Notifications</span>
@@ -934,8 +1033,11 @@ async function toggleBookmark(serviceId) {
     return;
   }
   const result = await api("/api/bookmark", { method: "POST", body: JSON.stringify({ serviceId }) });
+  const bookmarks = new Set(state.data.bookmarks || []);
+  if (result.saved) bookmarks.add(serviceId); else bookmarks.delete(serviceId);
+  state.data.bookmarks = [...bookmarks];
   toast(result.saved ? "Service saved" : "Service removed");
-  await load();
+  renderBookmarks();
 }
 
 function openOfficial(serviceId, linkType = "officialWebsite") {
@@ -1261,7 +1363,7 @@ async function setVaultPin(pin) {
   });
   toast(result.ok ? "Security saved" : result.message || "Saved");
   clearTransientSensitiveState();
-  await load();
+  await refreshPrivateData();
   setView("settings");
 }
 
@@ -1271,7 +1373,7 @@ async function unlockVault(pin) {
   document.getElementById("vaultDialog").close();
   clearTransientSensitiveState();
   state.vaultAccessView = state.pendingVaultView || "profile";
-  await load();
+  await refreshPrivateData();
   setView(state.pendingVaultView || "profile");
 }
 
@@ -1311,7 +1413,7 @@ async function saveSettings() {
 
   toast("Settings saved");
   clearTransientSensitiveState();
-  await load();
+  await refreshPrivateData();
   setView("settings");
 }
 async function disableSecurity() {
@@ -1349,7 +1451,7 @@ async function disableSecurity() {
   clearTransientSensitiveState();
   const dialog = document.getElementById("settingsDialog");
   if (dialog?.open) dialog.close();
-  await load();
+  await refreshPrivateData();
   setView("settings");
 }
 
@@ -1723,7 +1825,8 @@ async function saveProfile(form) {
   const payload = Object.fromEntries(new FormData(form).entries());
   const result = await api("/api/profile", { method: "POST", body: JSON.stringify(payload) });
   toast(result.message);
-  await load();
+  state.data.profile = result.profile || null;
+  renderProfile();
   setView("profile");
 }
 
@@ -1733,9 +1836,13 @@ async function saveAccount(form) {
   if (id) payload.id = id;
   const result = await api("/api/portal-account", { method: "POST", body: JSON.stringify(payload) });
   toast(result.message);
+  if (result.account) {
+    const existing = (state.data.portalAccounts || []).filter(item => String(item.id) !== String(result.account.id));
+    state.data.portalAccounts = [...existing, result.account];
+  }
   form.reset();
   clearPortalAccountSelection();
-  await load();
+  renderAccounts();
   setView("accounts");
 }
 
@@ -1755,9 +1862,13 @@ async function saveDocument(form) {
   }
   const result = await api("/api/document", { method: "POST", body: JSON.stringify(payload) });
   toast(result.message);
+  if (result.document) {
+    const existing = (state.data.documents || []).filter(item => String(item.id) !== String(result.document.id));
+    state.data.documents = [...existing, result.document];
+  }
   form.reset();
   clearDocumentSelection();
-  await load();
+  renderDocuments();
   setView("documents");
 }
 
@@ -1793,9 +1904,13 @@ async function savePortalAccountDialog() {
   };
   const result = await api("/api/portal-account", { method: "POST", body: JSON.stringify(payload) });
   toast(result.message);
+  if (result.account) {
+    const existing = (state.data.portalAccounts || []).filter(item => String(item.id) !== String(result.account.id));
+    state.data.portalAccounts = [...existing, result.account];
+  }
   clearPortalAccountSelection();
   document.getElementById("portalAccountDialog").close();
-  await load();
+  renderAccounts();
   setView("accounts");
 }
 
@@ -1811,9 +1926,13 @@ async function saveDocumentDialog() {
   };
   const result = await api("/api/document", { method: "POST", body: JSON.stringify(payload) });
   toast(result.message);
+  if (result.document) {
+    const existing = (state.data.documents || []).filter(item => String(item.id) !== String(result.document.id));
+    state.data.documents = [...existing, result.document];
+  }
   clearDocumentSelection();
   document.getElementById("documentDialog").close();
-  await load();
+  renderDocuments();
   setView("documents");
 }
 
@@ -2092,7 +2211,8 @@ function openSecurityDialog() {
   if (deleteAccount) {
     await api("/api/delete-portal-account", { method: "POST", body: JSON.stringify({ id: deleteAccount.dataset.deleteAccount }) });
     toast("Portal note deleted");
-    await load();
+    state.data.portalAccounts = (state.data.portalAccounts || []).filter(item => String(item.id) !== String(deleteAccount.dataset.deleteAccount));
+    renderAccounts();
     setView("accounts");
   }
 
@@ -2100,7 +2220,8 @@ function openSecurityDialog() {
   if (deleteDocument) {
     await api("/api/delete-document", { method: "POST", body: JSON.stringify({ id: deleteDocument.dataset.deleteDocument }) });
     toast("Document note deleted");
-    await load();
+    state.data.documents = (state.data.documents || []).filter(item => String(item.id) !== String(deleteDocument.dataset.deleteDocument));
+    renderDocuments();
     setView("documents");
   }
 
@@ -2127,12 +2248,14 @@ function openSecurityDialog() {
     await api("/api/logout", { method: "POST", body: "{}" });
     resetAuthForms();
     clearTransientSensitiveState();
+    clearPrivateSessionState();
     toast("Logged out");
-    await load();
+    // The local session payload has already been cleared above.
   }
 
   if (event.target.id === "googleLoginButton" || event.target.id === "googleLoginButtonSignup") {
-    window.location.href = "/api/auth/google";
+    const mode = event.target.id === "googleLoginButtonSignup" ? "register" : "login";
+    window.location.href = `/api/auth/google?mode=${mode}`;
   }
 
   if (event.target.id === "forgotPasswordButton") {
@@ -2253,7 +2376,7 @@ function openSecurityDialog() {
       toast(lockMethod === "pattern" ? "Pattern saved" : "PIN saved");
       const dialog = document.getElementById("settingsDialog");
       if (dialog) dialog.close();
-      await load();
+      await refreshPrivateData();
       setView("settings");
     } catch (err) {
       toast(err.message || "Could not save lock");
@@ -2325,6 +2448,14 @@ document.addEventListener("change", event => {
 document.addEventListener("submit", async event => {
   if (!["profileForm", "accountForm", "documentForm", "inlineFeedbackForm", "serviceBrokenLinkForm"].includes(event.target.id)) return;
   event.preventDefault();
+  const submitButton = event.submitter || event.target.querySelector('button[type="submit"]');
+  if (submitButton?.dataset.busy === "true") return;
+  if (submitButton) {
+    submitButton.dataset.busy = "true";
+    submitButton.disabled = true;
+    submitButton.dataset.originalText = submitButton.textContent;
+    submitButton.textContent = "Saving...";
+  }
   try {
     if (event.target.id === "profileForm") await saveProfile(event.target);
     if (event.target.id === "accountForm") await saveAccount(event.target);
@@ -2360,16 +2491,23 @@ document.addEventListener("submit", async event => {
       });
       toast(result.message);
       event.target.reset();
-      await load();
+      await refreshPrivateData();
       setView("feedback");
     }
   } catch (err) {
     toast(err.message);
+  } finally {
+    if (submitButton) {
+      submitButton.disabled = false;
+      submitButton.dataset.busy = "false";
+      submitButton.textContent = submitButton.dataset.originalText || submitButton.textContent;
+      delete submitButton.dataset.originalText;
+    }
   }
 });
 
-document.getElementById("loginButton").addEventListener("click", async () => {
-  try {
+document.getElementById("loginButton").addEventListener("click", async event => {
+  await runButtonAction(event.currentTarget, "Signing in...", async () => {
     await api("/api/login", {
       method: "POST",
       body: JSON.stringify({
@@ -2379,15 +2517,14 @@ document.getElementById("loginButton").addEventListener("click", async () => {
     });
     document.getElementById("authDialog").close();
     resetAuthForms();
+    clearPrivateSessionState(false);
     toast("Logged in");
-    await load();
-  } catch (err) {
-    toast(err.message);
-  }
+    await refreshPrivateData();
+  }).catch(err => toast(err.message));
 });
 
 document.getElementById("googleLoginButton").addEventListener("click", () => {
-  window.location.href = "/api/auth/google";
+  window.location.href = "/api/auth/google?mode=login";
 });
 
 document.getElementById("forgotPasswordButton").addEventListener("click", () => {
@@ -2395,21 +2532,19 @@ document.getElementById("forgotPasswordButton").addEventListener("click", () => 
   document.getElementById("forgotDialog").showModal();
 });
 
-document.getElementById("sendResetButton").addEventListener("click", async () => {
-  try {
+document.getElementById("sendResetButton").addEventListener("click", async event => {
+  await runButtonAction(event.currentTarget, "Sending reset link...", async () => {
     const result = await api("/api/auth/forgot-password", {
       method: "POST",
       body: JSON.stringify({ email: document.getElementById("forgotEmail").value })
     });
     document.getElementById("forgotDialog").close();
     toast(result.message || "If an account exists for this email, a password reset link has been sent.");
-  } catch (err) {
-    toast(err.message);
-  }
+  }).catch(err => toast(err.message));
 });
 
-document.getElementById("registerButton").addEventListener("click", async () => {
-  try {
+document.getElementById("registerButton").addEventListener("click", async event => {
+  await runButtonAction(event.currentTarget, "Registering...", async () => {
     await api("/api/register", {
       method: "POST",
       body: JSON.stringify({
@@ -2422,9 +2557,7 @@ document.getElementById("registerButton").addEventListener("click", async () => 
     resetAuthForms();
     setAuthMode("login");
     toast("Registered. You can login now.");
-  } catch (err) {
-    toast(err.message);
-  }
+  }).catch(err => toast(err.message));
 });
 
 function renderAiServiceCard(service) {
@@ -2488,6 +2621,10 @@ async function askAi(raw = "") {
 
 document.getElementById("aiText").addEventListener("keydown", event => {
   if (event.key === "Enter") askAi();
+});
+
+document.getElementById("bootstrapRetry").addEventListener("click", () => {
+  load().catch(() => {});
 });
 
 document.getElementById("submitFeedback").addEventListener("click", async () => {
@@ -2575,6 +2712,4 @@ document.addEventListener("click", async event => {
   }
 });
 
-load().catch(err => {
-  document.body.innerHTML = `<main class="main"><div class="empty">Could not load gateway: ${esc(err.message)}</div></main>`;
-});
+load().catch(() => {});

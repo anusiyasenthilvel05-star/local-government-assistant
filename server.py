@@ -14,6 +14,8 @@ import re
 import psycopg
 from psycopg.rows import dict_row
 import uuid
+import threading
+from queue import Empty, Full, LifoQueue
 from difflib import SequenceMatcher
 from dotenv import load_dotenv
 
@@ -619,6 +621,15 @@ def now():
     return dt.datetime.now().strftime("%Y-%m-%d %H:%M:%S")
 
 
+def _timestamp_is_future(value):
+    if not value:
+        return False
+    try:
+        return dt.datetime.fromisoformat(str(value)) > dt.datetime.now()
+    except (TypeError, ValueError):
+        return False
+
+
 def hash_password(password):
     return hashlib.sha256(password.encode("utf-8")).hexdigest()
 
@@ -697,7 +708,7 @@ def smtp_config():
 def send_email(to_email, subject, body):
     cfg = smtp_config()
     if not cfg["host"] or not cfg["from"]:
-        return False
+        return False, "email provider is not configured"
     import smtplib
     from email.message import EmailMessage
     msg = EmailMessage()
@@ -705,14 +716,17 @@ def send_email(to_email, subject, body):
     msg["To"] = to_email
     msg["Subject"] = subject
     msg.set_content(body)
-    with smtplib.SMTP(cfg["host"], cfg["port"], timeout=20) as smtp:
-        smtp.ehlo()
-        if cfg["port"] == 587:
-            smtp.starttls()
-        if cfg["user"]:
-            smtp.login(cfg["user"], cfg["password"])
-        smtp.send_message(msg)
-    return True
+    try:
+        with smtplib.SMTP(cfg["host"], cfg["port"], timeout=20) as smtp:
+            smtp.ehlo()
+            if cfg["port"] == 587:
+                smtp.starttls()
+            if cfg["user"]:
+                smtp.login(cfg["user"], cfg["password"])
+            smtp.send_message(msg)
+    except Exception:
+        return False, "email provider rejected or could not deliver the message"
+    return True, ""
 
 
 def table_exists(conn, name):
@@ -1055,18 +1069,41 @@ def service_label_for_name(name, row=None):
         return "Online Form → Submit Offline"
     return "Offline/Office Visit"
 
-def db():
+_DB_POOL = None
+_DB_POOL_LOCK = threading.Lock()
+_DB_POOL_SIZE = 8
+
+
+def _connection_pool():
+    global _DB_POOL
+    if _DB_POOL is None:
+        with _DB_POOL_LOCK:
+            if _DB_POOL is None:
+                _DB_POOL = LifoQueue(maxsize=_DB_POOL_SIZE)
+    return _DB_POOL
+
+
+def _new_pg_connection():
     try:
-        return PGConnection(
-            psycopg.connect(
-                os.environ["DATABASE_URL"],
-                row_factory=dict_row,
-            )
+        return psycopg.connect(
+            os.environ["DATABASE_URL"],
+            row_factory=dict_row,
         )
     except Exception as exc:
         raise SystemExit(
             "Database connection failed. Check DATABASE_URL and confirm the Supabase host is reachable."
         ) from exc
+
+
+def db():
+    pool = _connection_pool()
+    try:
+        conn = pool.get_nowait()
+        if conn.closed:
+            conn = _new_pg_connection()
+    except Empty:
+        conn = _new_pg_connection()
+    return PooledPGConnection(conn, pool)
 
 
 def _translate_sql(sql, params=None):
@@ -1170,6 +1207,27 @@ class PGConnection:
 
     def __getattr__(self, name):
         return getattr(self._conn, name)
+
+
+class PooledPGConnection(PGConnection):
+    def __init__(self, conn, pool):
+        super().__init__(conn)
+        self._pool = pool
+
+    def __exit__(self, exc_type, exc, tb):
+        try:
+            if exc_type is None:
+                self._conn.commit()
+            else:
+                self._conn.rollback()
+        finally:
+            reusable = _new_pg_connection() if self._conn.closed else self._conn
+            try:
+                self._pool.put(reusable, block=False)
+            except Full:
+                reusable.close()
+            self._conn = None
+        return False
 
 def secure_cookie_header(name, value, max_age=None):
     parts = [f"{name}={value}", "Path=/", "SameSite=Lax", "HttpOnly"]
@@ -1670,10 +1728,13 @@ class GatewayHandler(BaseHTTPRequestHandler):
         except ValueError:
             return False
 
-    def require_vault(self, user):
-        if self.vault_unlocked(user):
+    def require_vault(self, user, module):
+        with db() as conn:
+            settings = settings_with_security(conn, user["id"])
+        if not module_requires_lock(settings, module) or self.vault_unlocked(user):
             return None
-        return self.send_json({"error": "Vault PIN required. Unlock Profile Vault first."}, 423)
+        method = settings.get("lock_method") or "pin"
+        return self.send_json({"error": f"Vault {method} required before opening this protected area."}, 423)
 
     def get_user_settings_payload(self, user_id):
       with db() as conn:
@@ -1998,6 +2059,8 @@ class GatewayHandler(BaseHTTPRequestHandler):
             if not user:
                 return self.send_json({"error": "Login required."}, 401)
             return self.document_file(user, path.rsplit("/", 1)[-1])
+        if path == "/api/bootstrap/private":
+            return self.bootstrap(private_only=True)
         if path == "/api/bootstrap":
             return self.bootstrap()
         if path == "/api/auth/google":
@@ -2107,27 +2170,27 @@ class GatewayHandler(BaseHTTPRequestHandler):
         if path == "/api/unlock-vault":
             return self.unlock_vault(user)
         if path == "/api/profile":
-            locked = self.require_vault(user)
+            locked = self.require_vault(user, "profile")
             if locked:
                 return locked
             return self.profile(user)
         if path == "/api/portal-account":
-            locked = self.require_vault(user)
+            locked = self.require_vault(user, "accounts")
             if locked:
                 return locked
             return self.portal_account(user)
         if path == "/api/delete-portal-account":
-            locked = self.require_vault(user)
+            locked = self.require_vault(user, "accounts")
             if locked:
                 return locked
             return self.delete_portal_account(user)
         if path == "/api/document":
-            locked = self.require_vault(user)
+            locked = self.require_vault(user, "documents")
             if locked:
                 return locked
             return self.document(user)
         if path == "/api/delete-document":
-            locked = self.require_vault(user)
+            locked = self.require_vault(user, "documents")
             if locked:
                 return locked
             return self.delete_document(user)
@@ -2171,7 +2234,7 @@ class GatewayHandler(BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(body)
 
-    def bootstrap(self):
+    def bootstrap(self, private_only=False):
         user = self.current_user()
         payload = {
             "appName": APP_NAME,
@@ -2184,7 +2247,7 @@ class GatewayHandler(BaseHTTPRequestHandler):
             "localBodies": LOCAL_BODIES,
             "portals": PORTALS,
             "digilockerUrl": DIGILOCKER_URL,
-            "services": get_service_catalog(),
+            "services": [] if private_only else None,
             "notifications": [
                 "This gateway redirects every transaction to official Government websites only.",
                 "Bookmark useful services after login. Bookmarks are stored locally in this gateway account.",
@@ -2206,53 +2269,65 @@ class GatewayHandler(BaseHTTPRequestHandler):
             "vaultConfigured": False,
             "vaultUnlocked": False,
         }
-        if user:
-            payload["vaultConfigured"] = self.vault_configured(user["id"])
-            payload["vaultUnlocked"] = self.vault_unlocked(user)
-            raw = self.get_user_settings_payload(user["id"])
-            payload["settings"] = {
-                "notifications": {
-                    "service_updates": bool(raw.get("notification_service_updates", True)),
-                    "broken_link_updates": bool(raw.get("notification_broken_link_updates", True)),
-                    "important_alerts": bool(raw.get("notification_important_alerts", True)),
-                },
-                "security": {
-                    "lock_method": raw.get("lock_method") or "none",
-                    "protected_modules": raw.get("protected_modules") or [],
-                    "unlock_timeout_minutes": int(raw.get("unlock_timeout_minutes") or 20),
-                    "configured": payload["vaultConfigured"],
-                    "vault_unlocked": payload["vaultUnlocked"],
-                },
-            }
-            with db() as conn:
-                payload["bookmarks"] = [r["service_id"] for r in conn.execute("SELECT service_id FROM bookmarks WHERE user_id=?", (user["id"],))]
-                payload["recent"] = rows(
-                    conn.execute(
-                        "SELECT service_id, MAX(visited_at) AS visited_at FROM recent_visits WHERE user_id=? GROUP BY service_id ORDER BY visited_at DESC LIMIT 20",
-                        (user["id"],),
+        with db() as conn:
+            if not private_only:
+                payload["services"] = [
+                    service_row_to_payload(row)
+                    for row in conn.execute("SELECT * FROM services ORDER BY category, name")
+                ]
+            if user:
+                settings = settings_with_security(conn, user["id"])
+                payload["vaultConfigured"] = security_configured(settings)
+                session_row = conn.execute(
+                    "SELECT vault_unlocked_until FROM sessions WHERE token=?",
+                    (user["_session_token"],),
+                ).fetchone()
+                payload["vaultUnlocked"] = bool(
+                    not payload["vaultConfigured"] or (
+                        session_row and _timestamp_is_future(session_row.get("vault_unlocked_until"))
                     )
                 )
-                if table_exists(conn, "broken_link_reports"):
-                    payload["myBrokenLinkReports"] = rows(
-                        conn.execute(
-                            """
-                            SELECT id, user_id, service_id, service_name_snapshot, reported_url, message, status, admin_note, created_at, updated_at, resolved_at
-                            FROM broken_link_reports
-                            WHERE user_id=?
-                            ORDER BY created_at DESC
-                            """,
-                            (user["id"],),
-                        )
+                payload["settings"] = {
+                    "notifications": {
+                        "service_updates": bool(int(settings.get("notification_service_updates", 1))),
+                        "broken_link_updates": bool(int(settings.get("notification_broken_link_updates", 1))),
+                        "important_alerts": bool(int(settings.get("notification_important_alerts", 1))),
+                    },
+                    "security": {
+                        "lock_method": settings.get("lock_method") or "none",
+                        "protected_modules": normalize_modules(settings.get("protected_modules_json") or []),
+                        "unlock_timeout_minutes": int(settings.get("unlock_timeout_minutes") or 20),
+                        "configured": payload["vaultConfigured"],
+                        "vault_unlocked": payload["vaultUnlocked"],
+                    },
+                }
+                payload["bookmarks"] = [
+                    r["service_id"] for r in conn.execute(
+                        "SELECT service_id FROM bookmarks WHERE user_id=?", (user["id"],)
                     )
+                ]
+                payload["recent"] = rows(conn.execute(
+                    "SELECT service_id, MAX(visited_at) AS visited_at FROM recent_visits WHERE user_id=? GROUP BY service_id ORDER BY visited_at DESC LIMIT 20",
+                    (user["id"],),
+                ))
+                payload["myBrokenLinkReports"] = rows(conn.execute(
+                    """
+                    SELECT id, user_id, service_id, service_name_snapshot, reported_url, message, status, admin_note, created_at, updated_at, resolved_at
+                    FROM broken_link_reports
+                    WHERE user_id=?
+                    ORDER BY created_at DESC
+                    """,
+                    (user["id"],),
+                ))
                 if payload["vaultUnlocked"]:
                     profile = conn.execute("SELECT * FROM profile_vault WHERE user_id=?", (user["id"],)).fetchone()
                     payload["profile"] = dict(profile) if profile else None
-                    payload["portalAccounts"] = rows(
-                        conn.execute("SELECT * FROM portal_accounts WHERE user_id=? ORDER BY portal_name", (user["id"],))
-                    )
-                    payload["documents"] = rows(
-                        conn.execute("SELECT * FROM document_checklist WHERE user_id=? ORDER BY document_type", (user["id"],))
-                    )
+                    payload["portalAccounts"] = rows(conn.execute(
+                        "SELECT * FROM portal_accounts WHERE user_id=? ORDER BY portal_name", (user["id"],)
+                    ))
+                    payload["documents"] = rows(conn.execute(
+                        "SELECT * FROM document_checklist WHERE user_id=? ORDER BY document_type", (user["id"],)
+                    ))
         return self.send_json(payload)
 
     def login(self):
@@ -2345,6 +2420,10 @@ class GatewayHandler(BaseHTTPRequestHandler):
         return self.send_json({"ok": True})
 
     def start_google_login(self):
+        query = parse_qs(urlparse(self.path).query)
+        mode = (query.get("mode") or ["login"])[0].strip().lower()
+        if mode not in {"login", "register"}:
+            mode = "login"
         client_id = google_client_id()
         client_secret = google_client_secret()
         redirect_uri = google_redirect_uri()
@@ -2358,7 +2437,7 @@ class GatewayHandler(BaseHTTPRequestHandler):
                 INSERT INTO oauth_states (state_hash, provider, redirect_to, created_at, expires_at, used_at)
                 VALUES (?,?,?,?,?,?)
                 """,
-                (state_hash, "google", "/", now(), (dt.datetime.now() + dt.timedelta(minutes=10)).isoformat(), ""),
+                (state_hash, "google", mode, now(), (dt.datetime.now() + dt.timedelta(minutes=10)).isoformat(), ""),
             )
         params = {
             "client_id": client_id,
@@ -2424,8 +2503,15 @@ class GatewayHandler(BaseHTTPRequestHandler):
         verified = bool(profile.get("email_verified"))
         if not email or not verified:
             return self.redirect("/?auth=google_missing_email")
+        mode = (state_row.get("redirect_to") or "login").strip().lower()
+        if mode not in {"login", "register"}:
+            return self.redirect("/?auth=google_invalid_state")
         with db() as conn:
             user = conn.execute("SELECT * FROM users WHERE email=?", (email,)).fetchone()
+            if mode == "register" and user:
+                return self.redirect("/?auth=google_exists")
+            if mode == "login" and not user:
+                return self.redirect("/?auth=google_unregistered")
             if user:
                 conn.execute(
                     """
@@ -2439,14 +2525,15 @@ class GatewayHandler(BaseHTTPRequestHandler):
                 )
                 user_id = user["id"]
             else:
-                conn.execute(
+                inserted = conn.execute(
                     """
                     INSERT INTO users (name,email,password_hash,role,created_at,google_sub,google_picture,auth_provider,last_login_provider)
                     VALUES (?,?,?,?,?,?,?,?,?)
+                    RETURNING id
                     """,
                     (name, email, hash_password_modern(random_token()), "user", now(), sub, profile.get("picture") or "", "google", "google"),
-                )
-                user_id = conn.execute("SELECT id FROM users WHERE email=?", (email,)).fetchone()["id"]
+                ).fetchone()
+                user_id = inserted["id"]
             token = uuid.uuid4().hex
             conn.execute("INSERT INTO sessions (token,user_id,created_at) VALUES (?,?,?)", (token, user_id, now()))
         extra = {"Set-Cookie": secure_cookie_header("tnlg_session", token)}
@@ -2464,10 +2551,6 @@ class GatewayHandler(BaseHTTPRequestHandler):
             user = conn.execute("SELECT id,email,name FROM users WHERE email=?", (email,)).fetchone()
             if user:
                 raw_token = random_token()
-                conn.execute(
-                    "INSERT INTO password_reset_tokens (user_id, token_hash, expires_at, used_at, created_at) VALUES (?,?,?,?,?)",
-                    (user["id"], hash_token(raw_token), (dt.datetime.now() + dt.timedelta(minutes=45)).isoformat(), "", now()),
-                )
                 link = f"{site_url()}/reset-password?token={raw_token}"
                 body = (
                     f"{APP_NAME}\n\n"
@@ -2476,9 +2559,17 @@ class GatewayHandler(BaseHTTPRequestHandler):
                     "This link expires in 45 minutes.\n"
                     "If you did not request this reset, you can ignore this email."
                 )
-                sent = send_email(user["email"], f"{APP_NAME} - Password Reset", body)
+                sent, reason = send_email(user["email"], f"{APP_NAME} - Password Reset", body)
                 if not sent:
-                    self.log_message("SMTP not configured; password reset email could not be sent for %s", email)
+                    self.log_message("Password reset email was not delivered: %s", reason)
+                    if os.environ.get("APP_ENV", "development").lower() != "production":
+                        return self.send_json({"error": "Password reset email could not be sent. Configure the email provider and try again."}, 503)
+                    return self.send_json({"message": "If an account exists for this email, a reset link will be sent. Please try again later."})
+                else:
+                    conn.execute(
+                        "INSERT INTO password_reset_tokens (user_id, token_hash, expires_at, used_at, created_at) VALUES (?,?,?,?,?)",
+                        (user["id"], hash_token(raw_token), (dt.datetime.now() + dt.timedelta(minutes=45)).isoformat(), "", now()),
+                    )
         return self.send_json({"message": "If an account exists for this email, a password reset link has been sent."})
 
     def reset_password(self):
@@ -2542,11 +2633,18 @@ class GatewayHandler(BaseHTTPRequestHandler):
     def set_vault_pin(self, user):
         payload = self.read_json()
         pin = str(payload.get("pin") or "")
-        if len(pin) < 4:
+        current_pin = str(payload.get("current_pin") or payload.get("current_secret") or "")
+        confirm_pin = str(payload.get("confirm_pin") or payload.get("confirm_secret") or "")
+        if len(pin) < 4 or not pin.isdigit():
             return self.send_json({"error": "Vault PIN must be at least 4 characters."}, 400)
-        until = (dt.datetime.now() + dt.timedelta(minutes=20)).isoformat()
+        if pin != confirm_pin:
+            return self.send_json({"error": "PIN confirmation does not match."}, 400)
         with db() as conn:
+            settings = settings_with_security(conn, user["id"])
             current = self.current_security_verifier(conn, user["id"])
+            if security_configured(settings):
+                if not current_pin or not current.get("pin_hash") or not verify_secret(current_pin, current["pin_hash"]):
+                    return self.send_json({"error": "Current credential is required and must be valid."}, 400)
             conn.execute(
                 """
                 INSERT INTO vault_security (
@@ -2562,39 +2660,21 @@ class GatewayHandler(BaseHTTPRequestHandler):
                 """,
                 (
                     user["id"],
-                    hash_password(pin),
+                    hash_secret(pin),
                     now(),
                     "pin",
                     current.get("pattern_hash") or "",
                     current.get("pattern_salt") or "",
                     current.get("pattern_hint") or "",
                     current.get("protected_modules_json") or "[]",
-                    until,
+                    "",
                 ),
             )
-            conn.execute("UPDATE sessions SET vault_unlocked_until=? WHERE token=?", (until, user["_session_token"]))
+            conn.execute("UPDATE sessions SET vault_unlocked_until=? WHERE token=?", ("", user["_session_token"]))
         return self.send_json({"ok": True, "message": "Vault PIN saved and vault unlocked."})
 
     def unlock_vault(self, user):
-        payload = self.read_json()
-        pin = str(payload.get("pin") or "")
-        with db() as conn:
-            row = conn.execute("SELECT pin_hash FROM vault_security WHERE user_id=?", (user["id"],)).fetchone()
-            if not row:
-                if len(pin) < 4:
-                    return self.send_json({"error": "Vault PIN must be at least 4 characters."}, 400)
-                until = (dt.datetime.now() + dt.timedelta(minutes=20)).isoformat()
-                conn.execute(
-                    "INSERT INTO vault_security (user_id,pin_hash,updated_at) VALUES (?,?,?)",
-                    (user["id"], hash_password(pin), now()),
-                )
-                conn.execute("UPDATE sessions SET vault_unlocked_until=? WHERE token=?", (until, user["_session_token"]))
-                return self.send_json({"ok": True, "message": "Vault PIN saved and vault unlocked."})
-            if row["pin_hash"] != hash_password(pin):
-                return self.send_json({"error": "Invalid vault PIN."}, 400)
-            until = (dt.datetime.now() + dt.timedelta(minutes=20)).isoformat()
-            conn.execute("UPDATE sessions SET vault_unlocked_until=? WHERE token=?", (until, user["_session_token"]))
-        return self.send_json({"ok": True, "message": "Vault unlocked for this session."})
+        return self.unlock_security_lock(user)
 
     def logout(self):
         jar = cookies.SimpleCookie(self.headers.get("Cookie", ""))
@@ -3134,7 +3214,14 @@ class GatewayHandler(BaseHTTPRequestHandler):
                 """,
                 {"user_id": user["id"], **cleaned},
             )
-        return self.send_json({"ok": True, "message": "Profile Vault saved for form-assist copying only."})
+            saved_profile = conn.execute(
+                "SELECT * FROM profile_vault WHERE user_id=?", (user["id"],)
+            ).fetchone()
+        return self.send_json({
+            "ok": True,
+            "message": "Profile Vault saved for form-assist copying only.",
+            "profile": dict(saved_profile) if saved_profile else None,
+        })
 
     def portal_account(self, user):
         payload = self.read_json()
@@ -3153,6 +3240,7 @@ class GatewayHandler(BaseHTTPRequestHandler):
             "notes": str(payload.get("notes", "")).strip()[:500],
             "updated_at": now(),
         }
+        saved_account = None
         with db() as conn:
             if account_id:
                 values["id"] = account_id
@@ -3170,8 +3258,9 @@ class GatewayHandler(BaseHTTPRequestHandler):
                     """,
                     values,
                 )
+                saved_id = account_id
             else:
-                conn.execute(
+                inserted = conn.execute(
                     """
                     INSERT INTO portal_accounts (
                         user_id, portal_name, official_url, username, password_hint,
@@ -3180,10 +3269,21 @@ class GatewayHandler(BaseHTTPRequestHandler):
                         :user_id, :portal_name, :official_url, :username, :password_hint,
                         :account_status, :notes, :updated_at
                     )
+                    RETURNING id
                     """,
                     values,
-                )
-        return self.send_json({"ok": True, "message": "Official portal account note saved. Passwords are not stored."})
+                ).fetchone()
+                saved_id = inserted["id"] if inserted else 0
+            if saved_id:
+                saved_account = conn.execute(
+                    "SELECT * FROM portal_accounts WHERE id=? AND user_id=?",
+                    (saved_id, user["id"]),
+                ).fetchone()
+        return self.send_json({
+            "ok": True,
+            "message": "Official portal account note saved. Passwords are not stored.",
+            "account": dict(saved_account) if saved_account else None,
+        })
 
     def delete_portal_account(self, user):
         payload = self.read_json()
@@ -3239,6 +3339,7 @@ class GatewayHandler(BaseHTTPRequestHandler):
             "notes": str(payload.get("notes", "")).strip()[:500],
             "updated_at": now(),
         }
+        saved_document = None
         with db() as conn:
             if document_id and stored_filename:
                 old = conn.execute("SELECT stored_filename FROM document_checklist WHERE id=? AND user_id=?", (document_id, user["id"])).fetchone()
@@ -3267,7 +3368,7 @@ class GatewayHandler(BaseHTTPRequestHandler):
                     values,
                 )
             else:
-                conn.execute(
+                inserted = conn.execute(
                     """
                     INSERT INTO document_checklist (
                         user_id, document_type, document_number_hint, file_location_note,
@@ -3278,10 +3379,21 @@ class GatewayHandler(BaseHTTPRequestHandler):
                         :issuing_authority, :expiry_date, :stored_filename, :original_filename,
                         :file_mime, :file_size, :notes, :updated_at
                     )
+                    RETURNING id
                     """,
                     values,
-                )
-        return self.send_json({"ok": True, "message": "Document vault item saved."})
+                ).fetchone()
+                document_id = inserted["id"] if inserted else 0
+            if document_id:
+                saved_document = conn.execute(
+                    "SELECT * FROM document_checklist WHERE id=? AND user_id=?",
+                    (document_id, user["id"]),
+                ).fetchone()
+        return self.send_json({
+            "ok": True,
+            "message": "Document vault item saved.",
+            "document": dict(saved_document) if saved_document else None,
+        })
 
     def delete_document(self, user):
         payload = self.read_json()
@@ -3299,10 +3411,10 @@ class GatewayHandler(BaseHTTPRequestHandler):
         download = "download=1" in urlparse(self.path).query
         with db() as conn:
             row = conn.execute(
-                "SELECT stored_filename, original_filename, file_mime, user_id FROM document_checklist WHERE id=?",
-                (int(document_id) if str(document_id).isdigit() else 0,),
+                "SELECT stored_filename, original_filename, file_mime, user_id FROM document_checklist WHERE id=? AND user_id=?",
+                (int(document_id) if str(document_id).isdigit() else 0, user["id"]),
             ).fetchone()
-        if not row or str(row.get("user_id")) != str(user["id"]):
+        if not row:
             return self.send_json({"error": "Document not found."}, 404)
         filename = row.get("stored_filename") or ""
         path = UPLOADS / str(user["id"]) / filename
