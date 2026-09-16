@@ -752,7 +752,12 @@ def service_text(service):
         service.get("processing_time", ""),
         service.get("fee", ""),
         service.get("application_url", ""),
+        service.get("payment_url", ""),
+        service.get("status_url", ""),
+        service.get("download_url", ""),
         service.get("official_website", ""),
+        service.get("local_body", ""),
+        service.get("local_bodies", ""),
         service.get("status", ""),
         service.get("tags", ""),
     ]
@@ -763,25 +768,51 @@ def find_matching_services(question, limit=5, min_score=18):
     q = normalize_text(question)
     if not q:
         return []
-    q_words = q.split()
+    synonym_terms = {
+        "house": ["property", "tax"],
+        "building": ["property", "construction"],
+        "pay": ["payment", "fee"],
+        "cost": ["fee", "payment"],
+        "charges": ["fee"],
+        "renew": ["renewal"],
+        "licence": ["license"],
+        "licences": ["licenses"],
+        "document": ["documents"],
+        "certificate": ["certificates"],
+    }
+    stop_words = {"what", "which", "where", "how", "can", "i", "me", "my", "the", "a", "an", "is", "are", "for", "this", "that", "to", "of", "do", "does", "service", "services", "available", "please", "tell", "about", "government"}
+    q_words = [word for word in q.split() if word not in stop_words and len(word) > 2]
+    expanded_words = list(q_words)
+    for word in q_words:
+        expanded_words.extend(synonym_terms.get(word, []))
     with db() as conn:
         services = [dict(row) for row in conn.execute("SELECT * FROM services")]
     scored = []
     for service in services:
         hay = service_text(service)
+        name = normalize_text(service.get("name"))
+        category = normalize_text(service.get("category"))
+        department = normalize_text(service.get("department"))
+        identity_text = normalize_text(" ".join(str(service.get(key, "")) for key in ("name", "category", "description", "department", "tags", "local_body", "local_bodies")))
         score = 0.0
-        if q == normalize_text(service.get("name")):
+        if q == name:
             score += 100
-        if normalize_text(service.get("name")) and normalize_text(service.get("name")) in q:
+        if name and f" {name} " in f" {q} ":
             score += 60
         if q and q in hay:
             score += 40
-        for word in q_words:
-            if len(word) > 2 and word in hay:
-                score += 4
-        score += SequenceMatcher(None, q, normalize_text(service.get("name"))).ratio() * 25
+        for word in expanded_words:
+            if word in name:
+                score += 9
+            elif word in category or word in department:
+                score += 7
+            elif word in hay:
+                score += 3
+        score += SequenceMatcher(None, q, name).ratio() * 20
         score += SequenceMatcher(None, q, hay[:500]).ratio() * 10
-        if score >= min_score:
+        meaningful_overlap = any(word in identity_text for word in expanded_words if len(word) > 2)
+        name_similarity = SequenceMatcher(None, q, name).ratio() if name else 0
+        if score >= min_score and (meaningful_overlap or name_similarity >= 0.58):
             scored.append((score, service))
     scored.sort(key=lambda item: item[0], reverse=True)
     return [item[1] for item in scored[:limit]]
@@ -796,9 +827,106 @@ def exact_service_matches(question):
         services = [dict(row) for row in conn.execute("SELECT * FROM services")]
     for service in services:
         name = normalize_text(service.get("name"))
-        if name and name in q:
+        if name and f" {name} " in f" {q} ":
             matches.append(service)
     return matches
+
+
+def ai_intent(question):
+    q = normalize_text(question)
+    if any(term in q for term in ["what services", "which services", "services available", "show services", "list services"]):
+        return "general_service_search"
+    if any(term in q for term in ["document", "docs", "required", "need"]):
+        return "required_documents"
+    if any(term in q for term in ["eligible", "eligibility", "who can apply", "who is this for"]):
+        return "eligibility"
+    if any(term in q for term in ["how do i apply", "how to apply", "application steps", "steps", "process", "procedure"]):
+        return "application_process"
+    if any(term in q for term in ["fee", "cost", "charge", "how much", "price"]):
+        return "fee"
+    if any(term in q for term in ["how long", "processing time", "when will it take"]):
+        return "processing_time"
+    if any(term in q for term in ["payment link", "how can i pay", "pay online"]):
+        return "official_link"
+    if any(term in q for term in ["application link", "where can i apply", "apply online"]):
+        return "official_link"
+    if any(term in q for term in ["track", "tracking", "status link", "application status"]):
+        return "application_status"
+    if "download" in q:
+        return "download"
+    if any(term in q for term in ["renew", "renewal"]):
+        return "renewal"
+    if any(term in q for term in ["correct", "correction", "change details"]):
+        return "correction"
+    if any(term in q for term in ["department", "which office", "who handles"]):
+        return "department"
+    if any(term in q for term in ["where", "location", "office"]):
+        return "location"
+    if any(term in q for term in ["what is", "tell me about", "about"]):
+        return "service_information"
+    return "service_information"
+
+
+def is_generic_follow_up(question):
+    q = normalize_text(question)
+    return any(term in q for term in [
+        "what documents", "documents required", "what is the fee", "how much", "who is eligible",
+        "what is the eligibility", "how long", "processing time", "how do i apply", "how to apply",
+        "application steps", "official website", "application link", "payment link", "status link",
+        "track my application", "download link", "where can i apply",
+    ])
+
+
+def ai_confidence(question, service, matches):
+    q = normalize_text(question)
+    name = normalize_text(service.get("name"))
+    if name and (q == name or name in q):
+        return 0.98
+    name_words = {word for word in name.split() if len(word) > 2}
+    query_words = set(q.split())
+    overlap = len(name_words & query_words)
+    if overlap >= 2:
+        return 0.9
+    if overlap == 1:
+        return 0.78
+    return 0.68 if matches else 0.0
+
+
+def ai_sources(service, question):
+    q = normalize_text(question)
+    complete = any(term in q for term in ["complete details", "full details", "all details", "everything about"])
+    candidates = []
+    if complete or "application link" in q or "where can i apply" in q or "apply online" in q:
+        candidates.append(("Official application", service.get("application_url")))
+    if complete or "payment" in q or "pay online" in q:
+        candidates.append(("Official payment portal", service.get("payment_url")))
+    if complete or "track" in q or "status" in q:
+        candidates.append(("Official status portal", service.get("status_url")))
+    if complete or "download" in q:
+        candidates.append(("Official download portal", service.get("download_url")))
+    if complete or "official website" in q or "official site" in q:
+        candidates.append(("Official website", service.get("official_website")))
+    seen = set()
+    sources = []
+    for title, url in candidates:
+        url = str(url or "").strip()
+        if url.startswith(("https://", "http://")) and url not in seen:
+            sources.append({"title": title, "url": url, "source_type": "website_catalog"})
+            seen.add(url)
+    return sources
+
+
+def service_identity_matches(question, service):
+    q = normalize_text(question)
+    stop_words = {"what", "which", "where", "how", "can", "i", "me", "my", "the", "a", "an", "is", "are", "for", "this", "that", "to", "of", "do", "does", "service", "services", "available", "please", "tell", "about", "government", "certificate", "cert", "apply", "application", "online", "new"}
+    query_terms = {word for word in q.split() if len(word) > 2 and word not in stop_words}
+    identity = normalize_text(" ".join(str(service.get(key, "")) for key in ("name", "category", "description", "department", "tags", "local_body", "local_bodies")))
+    if not query_terms:
+        return False
+    service_name = normalize_text(service.get("name"))
+    if service_name and f" {service_name} " in f" {q} ":
+        return True
+    return any(term in identity for term in query_terms)
 
 
 def service_summary(service):
@@ -814,6 +942,9 @@ def service_summary(service):
         "processing_time": service.get("processing_time", ""),
         "fee": service.get("fee", ""),
         "application_url": service.get("application_url") or service.get("applicationLink") or "",
+        "payment_url": service.get("payment_url") or service.get("paymentLink") or "",
+        "status_url": service.get("status_url") or service.get("statusLink") or "",
+        "download_url": service.get("download_url") or service.get("downloadLink") or "",
         "official_website": service.get("official_website") or service.get("officialWebsite") or "",
         "status": service.get("status", ""),
         "updated_at": service.get("updated_at", ""),
@@ -821,28 +952,46 @@ def service_summary(service):
     return summary
 
 
-def build_ai_context(service):
+def build_ai_context(service, question=""):
+    q = normalize_text(question)
+    complete = any(term in q for term in ["complete details", "full details", "all details", "everything about"])
+    wants_docs = any(term in q for term in ["document", "docs", "required"])
+    wants_eligibility = any(term in q for term in ["eligible", "eligibility", "who can apply"])
+    wants_steps = any(term in q for term in ["how do i apply", "application steps", "steps", "process", "procedure"])
+    wants_time = any(term in q for term in ["how long", "processing time", "take"])
+    wants_fee = any(term in q for term in ["fee", "cost", "charge", "how much", "price", "pay"])
+    wants_application = any(term in q for term in ["application link", "where can i apply", "apply online"])
+    wants_payment = any(term in q for term in ["payment link", "how can i pay", "pay online"])
+    wants_status = any(term in q for term in ["track", "tracking", "status link", "application status"])
+    wants_download = any(term in q for term in ["download", "download link"])
+    wants_website = any(term in q for term in ["official website", "official site"])
+    selected = complete or not any((wants_docs, wants_eligibility, wants_steps, wants_time, wants_fee, wants_application, wants_payment, wants_status, wants_download, wants_website))
+    fields = [
+        ("description", "Description"), ("category", "Category"), ("department", "Department"),
+        ("eligibility", "Eligibility"), ("required_documents", "Required Documents"),
+        ("application_steps", "Application Steps"), ("processing_time", "Processing Time"),
+        ("fee", "Fee"), ("application_url", "Application URL"), ("payment_url", "Payment URL"),
+        ("status_url", "Status URL"), ("download_url", "Download URL"),
+        ("official_website", "Official Website"),
+    ]
+    requested = set()
+    if selected:
+        requested = {key for key, _ in fields}
+    else:
+        if wants_docs: requested.add("required_documents")
+        if wants_eligibility: requested.add("eligibility")
+        if wants_steps: requested.add("application_steps")
+        if wants_time: requested.add("processing_time")
+        if wants_fee: requested.add("fee")
+        if wants_application: requested.add("application_url")
+        if wants_payment: requested.add("payment_url")
+        if wants_status: requested.add("status_url")
+        if wants_download: requested.add("download_url")
+        if wants_website: requested.add("official_website")
     lines = [f"Service: {service.get('name', '')}"]
-    if service.get("description"):
-        lines.append(f"Description: {service['description']}")
-    if service.get("category"):
-        lines.append(f"Category: {service['category']}")
-    if service.get("department"):
-        lines.append(f"Department: {service['department']}")
-    if service.get("eligibility"):
-        lines.append(f"Eligibility: {service['eligibility']}")
-    if service.get("required_documents"):
-        lines.append(f"Required Documents: {service['required_documents']}")
-    if service.get("application_steps"):
-        lines.append(f"Application Steps: {service['application_steps']}")
-    if service.get("processing_time"):
-        lines.append(f"Processing Time: {service['processing_time']}")
-    if service.get("fee"):
-        lines.append(f"Fee: {service['fee']}")
-    if service.get("application_url"):
-        lines.append(f"Application URL: {service['application_url']}")
-    if service.get("official_website"):
-        lines.append(f"Official Website: {service['official_website']}")
+    for key, label in fields:
+        if key in requested:
+            lines.append(f"{label}: {service.get(key) or 'Not currently available in the service database.'}")
     return "\n".join(lines)
 
 
@@ -925,48 +1074,40 @@ def module_requires_lock(settings, module):
 
 def answer_from_service(question, service):
     q = normalize_text(question)
-    wants_docs = any(term in q for term in ["document", "docs", "required", "need", "keep ready", "what should i keep"])
-    wants_eligibility = any(term in q for term in ["eligible", "eligibility", "who can apply", "who is this for", "am i eligible"])
-    wants_time = any(term in q for term in ["how long", "days", "processing time", "take", "when will"])
-    wants_fee = any(term in q for term in ["fee", "cost", "charge", "how much", "price"])
-    wants_apply = any(term in q for term in ["apply", "application", "where can i apply", "portal", "link"])
-    wants_website = any(term in q for term in ["official website", "website", "portal", "official site"])
-    parts = [f"Based on the service information available in this website, here is what I found for {service.get('name', 'the service')}."]
-    if service.get("description"):
-        parts.append(f"Service: {service['description']}")
-    if wants_eligibility:
-        parts.append(f"Eligibility: {service['eligibility'] or 'The eligibility is not currently available in the service information on this website.'}")
-    elif service.get("eligibility"):
-        parts.append(f"Eligibility: {service['eligibility']}")
-    if wants_docs:
-        parts.append(f"Required Documents: {service['required_documents'] or 'The required documents are not currently available in the service information on this website.'}")
-    elif service.get("required_documents"):
-        parts.append(f"Required Documents: {service['required_documents']}")
-    if wants_time:
-        parts.append(f"Processing Time: {service['processing_time'] or 'The processing time is not currently available in the service information on this website.'}")
-    elif service.get("processing_time"):
-        parts.append(f"Processing Time: {service['processing_time']}")
-    if wants_fee:
-        parts.append(f"Fee: {service['fee'] or 'The fee is not currently available in the service information on this website.'}")
-    elif service.get("fee"):
-        parts.append(f"Fee: {service['fee']}")
-    if service.get("application_url") and wants_apply:
-        parts.append(f"Application: {service['application_url']}")
-    if service.get("official_website") and wants_website:
-        parts.append(f"Official Website: {service['official_website']}")
-    if service.get("application_steps"):
-        parts.append(f"How to Apply: {service['application_steps']}")
+    missing = "This information is not currently available in the service database."
+    complete = any(term in q for term in ["complete details", "full details", "all details", "everything about"])
+    intents = [
+        ("Required documents", ["document", "docs", "required", "need"], "required_documents"),
+        ("Eligibility", ["eligible", "eligibility", "who can apply", "who is this for"], "eligibility"),
+        ("Application steps", ["how do i apply", "application steps", "steps", "process", "procedure"], "application_steps"),
+        ("Processing time", ["how long", "processing time", "when will it take"], "processing_time"),
+        ("Fee", ["fee", "cost", "charge", "how much", "price"], "fee"),
+        ("Application link", ["application link", "where can i apply", "apply online"], "application_url"),
+        ("Payment link", ["payment link", "how can i pay", "pay online"], "payment_url"),
+        ("Status tracking link", ["track", "tracking", "status link", "application status"], "status_url"),
+        ("Download link", ["download", "download link"], "download_url"),
+        ("Official website", ["official website", "official site"], "official_website"),
+    ]
+    parts = [f"Based on the service information currently available in this website: {service.get('name', 'the service')}."]
+    if complete:
+        fields = [
+            ("Description", "description"), ("Category", "category"), ("Department", "department"),
+            ("Eligibility", "eligibility"), ("Required Documents", "required_documents"),
+            ("Application Steps", "application_steps"), ("Processing Time", "processing_time"),
+            ("Fee", "fee"), ("Application Link", "application_url"), ("Payment Link", "payment_url"),
+            ("Status Tracking Link", "status_url"), ("Download Link", "download_url"),
+            ("Official Website", "official_website"),
+        ]
+        for label, key in fields:
+            parts.append(f"{label}: {service.get(key) or missing}")
     else:
-        if wants_apply:
-            parts.append("The website currently provides the application link, but detailed application steps are not available in the stored service information.")
-    if service.get("application_url"):
-        parts.append(f"Current Application Link: {service['application_url']}")
-    if service.get("official_website"):
-        parts.append(f"Official Website Link: {service['official_website']}")
-    if service.get("updated_at"):
-        parts.append(f"Service Information Last Updated: {service['updated_at']}")
-    if service.get("processing_time") is None and wants_time:
-        parts.append("The processing time is not currently available in the service information on this website.")
+        found = False
+        for label, terms, key in intents:
+            if any(term in q for term in terms):
+                parts.append(f"{label}: {service.get(key) or missing}")
+                found = True
+        if not found:
+            parts.append(f"{service.get('description') or missing}")
     return "\n".join(dict.fromkeys(parts))
 
 
@@ -975,6 +1116,40 @@ def ai_provider_config():
     provider = (os.environ.get("AI_PROVIDER") or "openai").strip().lower()
     model = (os.environ.get("AI_MODEL") or "gpt-4.1-mini").strip()
     return {"api_key": api_key, "provider": provider, "model": model}
+
+
+def official_web_search(question):
+    api_key = (os.environ.get("WEB_SEARCH_API_KEY") or "").strip()
+    endpoint = (os.environ.get("WEB_SEARCH_ENDPOINT") or "https://api.search.brave.com/res/v1/web/search").strip()
+    if not api_key or not endpoint.startswith("https://"):
+        return []
+    try:
+        query = quote(f"Tamil Nadu {question} official government")
+        req = urllib.request.Request(
+            f"{endpoint}?q={query}&count=8",
+            headers={"Accept": "application/json", "X-Subscription-Token": api_key},
+            method="GET",
+        )
+        with urllib.request.urlopen(req, timeout=10) as resp:
+            data = json.loads(resp.read().decode("utf-8"))
+    except Exception:
+        return []
+    results = []
+    for item in ((data.get("web") or {}).get("results") or []):
+        url = str(item.get("url") or "").strip()
+        host = urlparse(url).hostname or ""
+        if not url.startswith("https://") or not (
+            host == "gov.in" or host.endswith(".gov.in") or host == "nic.in" or host.endswith(".nic.in") or host.endswith(".tn.gov.in")
+        ):
+            continue
+        results.append({
+            "title": str(item.get("title") or "Official government source"),
+            "url": url,
+            "source_type": "official_external",
+        })
+        if len(results) >= 3:
+            break
+    return results
 
 
 def call_ai_provider(question, service, context):
@@ -997,7 +1172,7 @@ def call_ai_provider(question, service, context):
     user_prompt = (
         f"Question: {question}\n\n"
         f"Service context:\n{context}\n\n"
-        "Return a grounded answer that uses only the context."
+        "Return only the information requested in the question. Do not add unrelated fields or links."
     )
     payload = json.dumps({
         "model": cfg["model"],
@@ -2147,6 +2322,8 @@ class GatewayHandler(BaseHTTPRequestHandler):
             return self.disable_security_lock(user)
         if path == "/api/ai/search":
             return self.ai_search()
+        if path == "/api/ai/chat":
+            return self.ai_chat()
         if path == "/api/broken-link-reports":
             user = self.current_user()
             if not user:
@@ -3045,74 +3222,110 @@ class GatewayHandler(BaseHTTPRequestHandler):
             )
         return self.send_json({"ok": True, "status": status})
 
-    def ai_search(self):
-        payload = self.read_json()
-        question = str(payload.get("message") or "").strip()
+    def _ai_result(self, payload):
+        question = str(payload.get("message") or "").strip()[:1200]
         context_service_id = str(payload.get("service_id") or payload.get("serviceId") or "").strip()
         if not question:
-            return self.send_json({"error": "Message is required."}, 400)
+            return {"error": "Message is required."}, 400
+        normalized_question = normalize_text(question)
+        discovery_question = any(term in normalized_question for term in [
+            "what services", "which services", "services available", "show services", "list services", "related services"
+        ])
         try:
             exact_matches = exact_service_matches(question)
-            matches = exact_matches[:5] if exact_matches else find_matching_services(question, limit=5, min_score=18)
-            if context_service_id:
+            exact_matches = [
+                item for item in exact_matches
+                if normalize_text(item.get("name")) and f" {normalize_text(item.get('name'))} " in f" {normalized_question} "
+            ]
+            if exact_matches:
+                exact_full = [item for item in exact_matches if normalize_text(item.get("name")) == normalized_question]
+                matches = exact_full or exact_matches[:5]
+            else:
+                matches = find_matching_services(question, limit=5, min_score=8 if discovery_question else 18)
+            context_row = None
+            if context_service_id and not exact_matches and is_generic_follow_up(question):
                 with db() as conn:
-                    row = conn.execute("SELECT * FROM services WHERE id=?", (context_service_id,)).fetchone()
-                if row and row["id"] not in [m.get("id") for m in matches]:
-                    matches = [dict(row)] + matches
+                    context_row = conn.execute("SELECT * FROM services WHERE id=?", (context_service_id,)).fetchone()
+                if context_row:
+                    matches = [dict(context_row)]
+            if not exact_matches and not context_row:
+                matches = [item for item in matches if service_identity_matches(question, item)]
         except Exception:
-            return self.send_json({"error": "AI service is temporarily unavailable. Please try again or use the service search."}, 500)
+            return {"error": "AI service is temporarily unavailable. Please try again or use the service search."}, 500
+        intent = ai_intent(question)
         if not matches:
-            return self.send_json({
-                "answer": "I couldn't find a matching service in this website's service catalog. Please try the service search or ask with a service name.",
-                "service": None,
-                "matches": [],
-            })
-        best_match = matches[0]
-        if not exact_matches and not context_service_id:
-            name = normalize_text(best_match.get("name"))
-            score_guard = SequenceMatcher(None, normalize_text(question), name).ratio() * 100 if name else 0
-            if score_guard < 25 and len(matches) == 1:
-                return self.send_json({
-                    "answer": "I couldn't find a matching service in this website's service catalog. Please try the service search or ask with a service name.",
+            external_sources = official_web_search(question)
+            if external_sources:
+                return {
+                    "success": True,
+                    "answer": "This service was not found in the website catalog. Information from an official government source outside this website catalog is available below.",
+                    "intent": intent,
                     "service": None,
+                    "sources": external_sources,
                     "matches": [],
-                })
-        if context_service_id:
-            chosen = next((m for m in matches if m.get("id") == context_service_id), None)
-        else:
-            chosen = None
-        if chosen:
-            service = service_summary(chosen)
-            context = build_ai_context(service)
-            provider_answer = call_ai_provider(question, service, context)
-            answer = provider_answer or answer_from_service(question, service)
-            return self.send_json({
-                "answer": answer,
-                "service": service,
-                "matches": [service],
-                "context": context,
-                "provider": "openai" if provider_answer else "database",
-            })
-        if len(matches) > 1 and not exact_matches:
-            top = matches[:5]
-            names = [s.get("name", "") for s in top]
-            answer = "I found multiple services related to your question. Which one do you mean?"
-            return self.send_json({
-                "answer": answer,
+                    "requires_clarification": False,
+                    "provider": "official_external",
+                }, 200
+            return {
+                "success": True,
+                "answer": "I could not find an exact matching service in the website catalog. You can try the service search or provide the exact service name.",
+                "intent": "clarification_required",
                 "service": None,
-                "matches": [service_summary(s) for s in top],
-            })
+                "sources": [],
+                "matches": [],
+                "requires_clarification": True,
+                "provider": "database",
+            }, 200
+        if len(matches) > 1 and not exact_matches and not context_row:
+            summaries = [service_summary(item) for item in matches[:5]]
+            if discovery_question:
+                names = ", ".join(item["name"] for item in summaries)
+                answer = f"Services currently available in this website related to your request: {names}."
+                return {
+                    "success": True, "answer": answer, "intent": "general_service_search", "service": None,
+                    "sources": [], "matches": summaries, "requires_clarification": False, "provider": "database",
+                }, 200
+            return {
+                "success": True,
+                "answer": "I found more than one related service. Please choose one: " + ", ".join(item["name"] for item in summaries),
+                "intent": "clarification_required",
+                "service": None,
+                "sources": [],
+                "matches": summaries,
+                "requires_clarification": True,
+                "provider": "database",
+            }, 200
         service = service_summary(matches[0])
-        context = build_ai_context(service)
-        provider_answer = call_ai_provider(question, service, context)
+        context = build_ai_context(service, question)
+        try:
+            provider_answer = call_ai_provider(question, service, context)
+        except Exception:
+            provider_answer = None
         answer = provider_answer or answer_from_service(question, service)
-        return self.send_json({
+        service["confidence"] = ai_confidence(question, service, matches)
+        return {
+            "success": True,
             "answer": answer,
+            "intent": intent,
             "service": service,
+            "sources": ai_sources(service, question),
             "matches": [service],
+            "requires_clarification": False,
             "context": context,
             "provider": "openai" if provider_answer else "database",
-        })
+        }, 200
+
+    def ai_search(self):
+        result, status = self._ai_result(self.read_json())
+        return self.send_json(result, status)
+
+    def ai_chat(self):
+        payload = self.read_json()
+        conversation_id = str(payload.get("conversation_id") or uuid.uuid4().hex).strip()[:80]
+        result, status = self._ai_result(payload)
+        if status == 200:
+            result["conversation_id"] = conversation_id
+        return self.send_json(result, status)
 
     def bookmark(self, user):
         payload = self.read_json()

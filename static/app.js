@@ -5,6 +5,7 @@ const state = {
   dark: localStorage.getItem("gateway_dark") === "true",
   activeServiceId: "",
   aiContextServiceId: "",
+  aiConversationId: "",
   feedbackType: "Feedback",
   pendingVaultView: "profile",
   vaultAccessView: "",
@@ -39,6 +40,7 @@ function clearPrivateSessionState(renderNow = true) {
   };
   state.activeServiceId = "";
   state.aiContextServiceId = "";
+  state.aiConversationId = "";
   state.selectedPortalAccount = null;
   state.selectedDocument = null;
   state.vaultAccessView = "";
@@ -2560,11 +2562,21 @@ document.getElementById("registerButton").addEventListener("click", async event 
   }).catch(err => toast(err.message));
 });
 
-function renderAiServiceCard(service) {
+function renderAiServiceCard(service, question = "") {
   if (!service) return "";
+  const q = question.toLowerCase();
+  const complete = /complete details|full details|all details|everything about/.test(q);
+  const wantsApplication = complete || /application link|where can i apply|apply online/.test(q);
+  const wantsPayment = complete || /payment link|how can i pay|pay online/.test(q);
+  const wantsStatus = complete || /track|tracking|status link|application status/.test(q);
+  const wantsDownload = complete || /download/.test(q);
+  const wantsWebsite = complete || /official website|official site/.test(q);
   const buttons = [];
-  if (service.application_url) buttons.push(`<button class="primary" data-open-ai-url="${esc(service.application_url)}">Open Application</button>`);
-  if (service.official_website) buttons.push(`<button class="secondary" data-open-ai-url="${esc(service.official_website)}">Open Official Website</button>`);
+  if (wantsApplication && service.application_url) buttons.push(`<button class="primary" data-open-ai-url="${esc(service.application_url)}">Open Application</button>`);
+  if (wantsPayment && service.payment_url) buttons.push(`<button class="secondary" data-open-ai-url="${esc(service.payment_url)}">Open Payment</button>`);
+  if (wantsStatus && service.status_url) buttons.push(`<button class="secondary" data-open-ai-url="${esc(service.status_url)}">Track Status</button>`);
+  if (wantsDownload && service.download_url) buttons.push(`<button class="secondary" data-open-ai-url="${esc(service.download_url)}">Download</button>`);
+  if (wantsWebsite && service.official_website) buttons.push(`<button class="secondary" data-open-ai-url="${esc(service.official_website)}">Open Official Website</button>`);
   return `
     <div class="ai-bubble ai-service-card">
       <strong>${esc(service.name || "Relevant service")}</strong>
@@ -2590,10 +2602,15 @@ async function askAi(raw = "") {
   log.appendChild(statusBubble);
   log.scrollTop = log.scrollHeight;
   try {
-    const result = await api("/api/ai/search", {
+    const result = await api("/api/ai/chat", {
       method: "POST",
-      body: JSON.stringify({ message: question, service_id: state.aiContextServiceId || "" })
+      body: JSON.stringify({
+        message: question,
+        conversation_id: state.aiConversationId || "",
+        service_id: state.aiContextServiceId || ""
+      })
     });
+    state.aiConversationId = result.conversation_id || state.aiConversationId;
     statusBubble.textContent = "Preparing your answer...";
     await new Promise(resolve => window.requestAnimationFrame(resolve));
     statusBubble.remove();
@@ -2601,7 +2618,7 @@ async function askAi(raw = "") {
     if (result.service) {
       state.aiContextServiceId = result.service.id || "";
       const wrapper = document.createElement("div");
-      wrapper.innerHTML = renderAiServiceCard(result.service);
+      wrapper.innerHTML = renderAiServiceCard(result.service, question);
       log.appendChild(wrapper.firstElementChild);
       log.scrollTop = log.scrollHeight;
     } else if (result.matches && result.matches.length > 1) {
