@@ -764,8 +764,34 @@ def service_text(service):
     return normalize_text(" ".join(str(p) for p in parts if p))
 
 
+def normalize_ai_query(question):
+    aliases = {
+        "பிறப்புச் சான்றிதழுக்கு தேவையான ஆவணங்கள்": "birth certificate required documents",
+        "பிறப்பு சான்றிதழுக்கு தேவையான ஆவணங்கள்": "birth certificate required documents",
+        "வருமானச் சான்றிதழ் பெறுவது எப்படி": "how to apply for income certificate",
+        "வருமானச் சான்றிதழ்": "income certificate", "வருமான சான்றிதழ்": "income certificate",
+        "பிறப்புச் சான்றிதழ்": "birth certificate", "பிறப்பு சான்றிதழ்": "birth certificate",
+        "பிறப்பு பதிவு": "birth registration", "இறப்புச் சான்றிதழ்": "death certificate",
+        "சிட்டா": "chitta", "பட்டா": "patta", "சமூகச் சான்றிதழ்": "community certificate",
+        "சாதிச் சான்றிதழ்": "caste certificate", "தகுதி": "eligibility", "ஆவணங்கள்": "documents",
+        "விண்ணப்பிப்பது எப்படி": "how to apply", "எப்படி விண்ணப்பிப்பது": "how to apply",
+        "கட்டணம்": "fee", "எவ்வளவு": "how much", "எத்தனை நாட்கள்": "how long",
+        "அதிகாரப்பூர்வ இணையதளம்": "official website", "பதிவிறக்கம்": "download",
+    }
+    value = str(question or "").lower()
+    for tamil, english in aliases.items():
+        value = value.replace(tamil, english)
+    value = re.sub(r"பிறப்ப.{0,8}சான்றிதழ.{0,10}", "birth certificate", value)
+    value = re.sub(r"வருமான.{0,8}சான்றிதழ.{0,10}", "income certificate", value)
+    value = re.sub(r"சமூக.{0,8}சான்றிதழ.{0,10}", "community certificate", value)
+    value = re.sub(r"(தேவையான|தேவைப்படும்) ஆவணங்கள்", "required documents", value)
+    value = re.sub(r"எப்படி (விண்ணப்பிப்பது|apply பண்ணுவது)", "how to apply", value)
+    value = re.sub(r"(certificate|chitta|patta)(க்கு|வை|வும்|ஐ|இல்|இன்)", r"\1", value)
+    return normalize_text(value)
+
+
 def find_matching_services(question, limit=5, min_score=18):
-    q = normalize_text(question)
+    q = normalize_ai_query(question)
     if not q:
         return []
     synonym_terms = {
@@ -819,7 +845,7 @@ def find_matching_services(question, limit=5, min_score=18):
 
 
 def exact_service_matches(question):
-    q = normalize_text(question)
+    q = normalize_ai_query(question)
     if not q:
         return []
     matches = []
@@ -833,7 +859,7 @@ def exact_service_matches(question):
 
 
 def ai_intent(question):
-    q = normalize_text(question)
+    q = normalize_ai_query(question)
     if any(term in q for term in ["what services", "which services", "services available", "show services", "list services"]):
         return "general_service_search"
     if any(term in q for term in ["document", "docs", "required", "need"]):
@@ -868,7 +894,7 @@ def ai_intent(question):
 
 
 def is_generic_follow_up(question):
-    q = normalize_text(question)
+    q = normalize_ai_query(question)
     return any(term in q for term in [
         "what documents", "documents required", "what is the fee", "how much", "who is eligible",
         "what is the eligibility", "how long", "processing time", "how do i apply", "how to apply",
@@ -878,7 +904,7 @@ def is_generic_follow_up(question):
 
 
 def ai_confidence(question, service, matches):
-    q = normalize_text(question)
+    q = normalize_ai_query(question)
     name = normalize_text(service.get("name"))
     if name and (q == name or name in q):
         return 0.98
@@ -893,7 +919,7 @@ def ai_confidence(question, service, matches):
 
 
 def ai_sources(service, question):
-    q = normalize_text(question)
+    q = normalize_ai_query(question)
     complete = any(term in q for term in ["complete details", "full details", "all details", "everything about"])
     candidates = []
     if complete or "application link" in q or "where can i apply" in q or "apply online" in q:
@@ -917,7 +943,7 @@ def ai_sources(service, question):
 
 
 def service_identity_matches(question, service):
-    q = normalize_text(question)
+    q = normalize_ai_query(question)
     stop_words = {"what", "which", "where", "how", "can", "i", "me", "my", "the", "a", "an", "is", "are", "for", "this", "that", "to", "of", "do", "does", "service", "services", "available", "please", "tell", "about", "government", "certificate", "cert", "apply", "application", "online", "new"}
     query_terms = {word for word in q.split() if len(word) > 2 and word not in stop_words}
     identity = normalize_text(" ".join(str(service.get(key, "")) for key in ("name", "category", "description", "department", "tags", "local_body", "local_bodies")))
@@ -953,7 +979,7 @@ def service_summary(service):
 
 
 def build_ai_context(service, question=""):
-    q = normalize_text(question)
+    q = normalize_ai_query(question)
     complete = any(term in q for term in ["complete details", "full details", "all details", "everything about"])
     wants_docs = any(term in q for term in ["document", "docs", "required"])
     wants_eligibility = any(term in q for term in ["eligible", "eligibility", "who can apply"])
@@ -1072,8 +1098,8 @@ def module_requires_lock(settings, module):
     return is_protected_module(settings, module) and settings.get("lock_method") in {"pin", "pattern"}
 
 
-def answer_from_service(question, service):
-    q = normalize_text(question)
+def answer_from_service(question, service, language="en"):
+    q = normalize_ai_query(question)
     missing = "This information is not currently available in the service database."
     complete = any(term in q for term in ["complete details", "full details", "all details", "everything about"])
     intents = [
@@ -1108,7 +1134,26 @@ def answer_from_service(question, service):
                 found = True
         if not found:
             parts.append(f"{service.get('description') or missing}")
-    return "\n".join(dict.fromkeys(parts))
+    answer = "\n".join(dict.fromkeys(parts))
+    if language == "ta":
+        translations = {
+            "Based on the service information currently available in this website": "இந்த இணையதளத்தில் தற்போது கிடைக்கும் சேவை தகவலின் அடிப்படையில்",
+            "Required documents": "தேவையான ஆவணங்கள்", "Eligibility": "தகுதி", "Application steps": "விண்ணப்ப நடைமுறை",
+            "Processing time": "செயலாக்க நேரம்", "Fee": "கட்டணம்", "Application link": "விண்ணப்ப இணைப்பு",
+            "Payment link": "கட்டண இணைப்பு", "Status tracking link": "நிலை கண்காணிப்பு இணைப்பு",
+            "Download link": "பதிவிறக்க இணைப்பு", "Official website": "அதிகாரப்பூர்வ இணையதளம்",
+            "This information is not currently available in the service database.": "இந்த தகவல் தற்போது சேவை தரவுத்தளத்தில் இல்லை.",
+        }
+        for english, tamil in translations.items():
+            answer = answer.replace(english, tamil)
+        descriptions = {
+            "Official land-record information and navigation for Chitta.": "சிட்டாவிற்கான அதிகாரப்பூர்வ நிலப் பதிவு தகவல் மற்றும் வழிகாட்டுதல்.",
+            "Official Civil Registration System link for Birth Certificate.": "பிறப்புச் சான்றிதழுக்கான அதிகாரப்பூர்வ பிறப்பு பதிவு அமைப்பு இணைப்பு.",
+            "Official transparency source for RTI.": "RTI-க்கான அதிகாரப்பூர்வ வெளிப்படைத்தன்மை தகவல் மூலம்.",
+        }
+        for english, tamil in descriptions.items():
+            answer = answer.replace(english, tamil)
+    return answer
 
 
 def ai_provider_config():
@@ -1167,7 +1212,7 @@ def call_ai_provider(question, service, context):
         "Do not invent documents, fees, eligibility, processing times, URLs, or department names. "
         "If a field is missing, say it is not currently available in the service database. "
         "Prefer the current application_url and official_website from the context. "
-        "Keep the answer concise, service-focused, and grounded."
+        "Keep the answer concise, service-focused, and grounded. Use Tamil when the user question is Tamil."
     )
     user_prompt = (
         f"Question: {question}\n\n"
@@ -3224,10 +3269,13 @@ class GatewayHandler(BaseHTTPRequestHandler):
 
     def _ai_result(self, payload):
         question = str(payload.get("message") or "").strip()[:1200]
+        language = str(payload.get("language") or "en").strip().lower()
+        if language not in {"en", "ta"}:
+            language = "en"
         context_service_id = str(payload.get("service_id") or payload.get("serviceId") or "").strip()
         if not question:
             return {"error": "Message is required."}, 400
-        normalized_question = normalize_text(question)
+        normalized_question = normalize_ai_query(question)
         discovery_question = any(term in normalized_question for term in [
             "what services", "which services", "services available", "show services", "list services", "related services"
         ])
@@ -3253,6 +3301,7 @@ class GatewayHandler(BaseHTTPRequestHandler):
         except Exception:
             return {"error": "AI service is temporarily unavailable. Please try again or use the service search."}, 500
         intent = ai_intent(question)
+        no_match_answer = "இந்த இணையதள சேவை அடைவில் சரியான சேவை கிடைக்கவில்லை. தயவுசெய்து சேவை பெயரைத் தெளிவாக உள்ளிடவும்." if language == "ta" else "I could not find an exact matching service in the website catalog. You can try the service search or provide the exact service name."
         if not matches:
             external_sources = official_web_search(question)
             if external_sources:
@@ -3260,6 +3309,7 @@ class GatewayHandler(BaseHTTPRequestHandler):
                     "success": True,
                     "answer": "This service was not found in the website catalog. Information from an official government source outside this website catalog is available below.",
                     "intent": intent,
+                    "language": language,
                     "service": None,
                     "sources": external_sources,
                     "matches": [],
@@ -3268,8 +3318,9 @@ class GatewayHandler(BaseHTTPRequestHandler):
                 }, 200
             return {
                 "success": True,
-                "answer": "I could not find an exact matching service in the website catalog. You can try the service search or provide the exact service name.",
+                "answer": no_match_answer,
                 "intent": "clarification_required",
+                "language": language,
                 "service": None,
                 "sources": [],
                 "matches": [],
@@ -3280,15 +3331,16 @@ class GatewayHandler(BaseHTTPRequestHandler):
             summaries = [service_summary(item) for item in matches[:5]]
             if discovery_question:
                 names = ", ".join(item["name"] for item in summaries)
-                answer = f"Services currently available in this website related to your request: {names}."
+                answer = (f"இந்த இணையதளத்தில் உங்கள் கோரிக்கையுடன் தொடர்புடைய சேவைகள்: {names}." if language == "ta" else f"Services currently available in this website related to your request: {names}.")
                 return {
-                    "success": True, "answer": answer, "intent": "general_service_search", "service": None,
+                    "success": True, "answer": answer, "intent": "general_service_search", "language": language, "service": None,
                     "sources": [], "matches": summaries, "requires_clarification": False, "provider": "database",
                 }, 200
             return {
                 "success": True,
-                "answer": "I found more than one related service. Please choose one: " + ", ".join(item["name"] for item in summaries),
+                "answer": (("தொடர்புடைய ஒன்றுக்கும் மேற்பட்ட சேவைகள் கிடைத்துள்ளன. தயவுசெய்து ஒன்றைத் தேர்ந்தெடுக்கவும்: " if language == "ta" else "I found more than one related service. Please choose one: ") + ", ".join(item["name"] for item in summaries)),
                 "intent": "clarification_required",
+                "language": language,
                 "service": None,
                 "sources": [],
                 "matches": summaries,
@@ -3301,12 +3353,13 @@ class GatewayHandler(BaseHTTPRequestHandler):
             provider_answer = call_ai_provider(question, service, context)
         except Exception:
             provider_answer = None
-        answer = provider_answer or answer_from_service(question, service)
+        answer = provider_answer or answer_from_service(question, service, language)
         service["confidence"] = ai_confidence(question, service, matches)
         return {
             "success": True,
             "answer": answer,
             "intent": intent,
+            "language": language,
             "service": service,
             "sources": ai_sources(service, question),
             "matches": [service],

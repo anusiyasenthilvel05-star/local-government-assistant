@@ -83,6 +83,7 @@
       </div>
       <div class="top-actions">
         <a class="ghost" href="/">Citizen Site</a>
+        <button class="ghost" type="button" id="adminLanguageButton">தமிழ்</button>
         <button class="primary" id="logoutButton">Logout</button>
       </div>
     </header>
@@ -800,7 +801,36 @@
       await fetch('/admin/logout', { method: 'POST', credentials: 'same-origin' });
       location.href = '/admin/login';
     });
-    load();
+    const adminTamil = {
+      'Admin Dashboard':'நிர்வாக டாஷ்போர்டு','Loading admin session...':'நிர்வாக அமர்வு ஏற்றப்படுகிறது...','Citizen Site':'குடிமக்கள் தளம்','Logout':'வெளியேறு',
+      'Overview':'மேலோட்டம்','Services':'சேவைகள்','Broken Link Reports':'பிழையான இணைப்பு அறிக்கைகள்','Feedback':'கருத்து','Ratings':'மதிப்பீடுகள்','Link History':'இணைப்பு வரலாறு',
+      'Search services':'சேவைகளைத் தேடவும்','Add Service':'சேவையைச் சேர்க்கவும்','Edit Service':'சேவையைத் திருத்தவும்','Delete Service':'சேவையை நீக்கவும்','View':'பார்க்க','Edit':'திருத்து','Delete':'நீக்கு','Save':'சேமிக்க','Cancel':'ரத்து செய்',
+      'Service Name':'சேவை பெயர்','Tamil Service Name':'தமிழ் சேவை பெயர்','Description':'விளக்கம்','Tamil Description':'தமிழ் விளக்கம்','Category':'வகை','Department':'துறை','Official Website':'அதிகாரப்பூர்வ இணையதளம்','Application URL':'விண்ணப்ப URL','Eligibility':'தகுதி','Required Documents':'தேவையான ஆவணங்கள்','Fee':'கட்டணம்','Processing Time':'செயலாக்க நேரம்','Status':'நிலை','Active':'செயலில்','Inactive':'செயலற்றது',
+      'Save Service':'சேவையைச் சேமிக்கவும்','Update Service':'சேவையைப் புதுப்பிக்கவும்','Delete Confirmation':'நீக்குவதை உறுதிப்படுத்தவும்','User Management':'பயனர் மேலாண்மை','Reports':'அறிக்கைகள்','Feedback Management':'கருத்து மேலாண்மை','Link Reports':'இணைப்பு அறிக்கைகள்','Optional resolution note':'விருப்பத் தீர்வு குறிப்பு'
+    };
+    const adminEnglish = Object.fromEntries(Object.entries(adminTamil).map(([en, ta]) => [ta, en]));
+    function applyAdminLanguage() {
+      const tamil = localStorage.getItem('gateway_lang') === 'ta';
+      document.documentElement.lang = tamil ? 'ta' : 'en';
+      document.getElementById('adminLanguageButton').textContent = tamil ? 'English' : 'தமிழ்';
+      const map = tamil ? adminTamil : adminEnglish;
+      const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+      while (walker.nextNode()) {
+        const node = walker.currentNode;
+        const value = node.nodeValue.trim();
+        if (map[value]) node.nodeValue = node.nodeValue.replace(value, map[value]);
+      }
+      document.querySelectorAll('[placeholder],[title],[aria-label]').forEach(el => ['placeholder','title','aria-label'].forEach(attr => {
+        const value = el.getAttribute(attr);
+        if (value && map[value]) el.setAttribute(attr, map[value]);
+      }));
+    }
+    document.getElementById('adminLanguageButton').addEventListener('click', () => {
+      localStorage.setItem('gateway_lang', localStorage.getItem('gateway_lang') === 'ta' ? 'en' : 'ta');
+      applyAdminLanguage();
+    });
+    applyAdminLanguage();
+    load().finally(applyAdminLanguage);
   </script>
 </body>
 </html>

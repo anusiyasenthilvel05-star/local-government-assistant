@@ -1,7 +1,7 @@
 const state = {
   data: { services: [], categories: [] },
   view: "dashboard",
-  lang: localStorage.getItem("gateway_lang") || "en",
+  lang: localStorage.getItem("gateway_lang") === "ta" ? "ta" : "en",
   dark: localStorage.getItem("gateway_dark") === "true",
   activeServiceId: "",
   aiContextServiceId: "",
@@ -91,6 +91,18 @@ const i18n = {
     accountSub: "Used only for bookmarks, recently visited services and feedback.",
     register: "Register",
     feedbackSub: "This feedback helps maintain the gateway directory."
+    ,search: "Search services"
+    ,allCategories: "All categories"
+    ,allLocalBodies: "All local bodies"
+    ,details: "Details"
+    ,officialWebsite: "Official website"
+    ,noResults: "No service matched your search."
+    ,loading: "Loading..."
+    ,aiMode: "AI Mode"
+    ,settings: "Settings"
+    ,searchingServices: "Finding the relevant government service..."
+    ,preparingAnswer: "Preparing your answer..."
+    ,aiUnavailable: "The AI service is temporarily unavailable. I can still show the available service information."
   },
   ta: {
     brand: "தமிழ்நாடு உள்ளாட்சி சேவை நுழைவாயில்",
@@ -120,8 +132,71 @@ const i18n = {
     accountSub: "சேமித்த சேவைகள், சமீப பார்வை, கருத்து ஆகியவற்றுக்காக மட்டும்.",
     register: "பதிவு",
     feedbackSub: "இந்த கருத்து நுழைவாயில் இணைப்புகளை சரிசெய்ய உதவும்."
+    ,search: "சேவைகளைத் தேட"
+    ,allCategories: "அனைத்து வகைகளும்"
+    ,allLocalBodies: "அனைத்து உள்ளாட்சி அமைப்புகளும்"
+    ,details: "விவரங்கள்"
+    ,officialWebsite: "அதிகாரப்பூர்வ இணையதளம்"
+    ,noResults: "தேடலுக்குப் பொருந்தும் சேவை எதுவும் இல்லை."
+    ,loading: "ஏற்றப்படுகிறது..."
+    ,aiMode: "AI முறை"
+    ,settings: "அமைப்புகள்"
+    ,searchingServices: "தொடர்புடைய அரசு சேவை தேடப்படுகிறது..."
+    ,preparingAnswer: "உங்கள் பதில் தயாரிக்கப்படுகிறது..."
+    ,aiUnavailable: "AI சேவை தற்காலிகமாக கிடைக்கவில்லை. கிடைக்கும் சேவை தகவலைக் காட்ட முடியும்."
   }
 };
+
+const visibleTamil = {
+  "All categories": "அனைத்து வகைகளும்", "All local bodies": "அனைத்து உள்ளாட்சி அமைப்புகளும்",
+  "Search patta, property tax, water bill, birth certificate...": "பட்டா, சொத்து வரி, குடிநீர் கட்டணம், பிறப்புச் சான்றிதழ்... தேடவும்",
+  "services": "சேவைகள்", "Select a service to read details and open the official website.": "விவரங்களைப் படித்து அதிகாரப்பூர்வ இணையதளத்தைத் திறக்க ஒரு சேவையைத் தேர்ந்தெடுக்கவும்.",
+  "Official services indexed": "பட்டியலிடப்பட்ட அதிகாரப்பூர்வ சேவைகள்", "Gateway directory": "நுழைவாயில் அடைவு",
+  "Categories": "வகைகள்", "All local-body areas": "அனைத்து உள்ளாட்சி பகுதிகளும்",
+  "Official payment links": "அதிகாரப்பூர்வ கட்டண இணைப்புகள்", "Government portals only": "அரசு தளங்கள் மட்டும்",
+  "Official application links": "அதிகாரப்பூர்வ விண்ணப்ப இணைப்புகள்", "No duplicate forms": "மறுபடியும் உள்ள படிவங்கள் இல்லை",
+  "Main dashboard categories": "முதன்மை டாஷ்போர்டு வகைகள்", "View all": "அனைத்தையும் பார்க்க",
+  "No service matched your search.": "தேடலுக்குப் பொருந்தும் சேவை எதுவும் இல்லை.",
+  "Open official reference": "அதிகாரப்பூர்வ குறிப்பைத் திறக்க", "Official website": "அதிகாரப்பூர்வ இணையதளம்",
+  "Details": "விவரங்கள்", "Save Profile Vault": "சுயவிவர சேமிப்பைச் சேமிக்க", "Copy details": "விவரங்களை நகலெடுக்க",
+  "Download text copy": "உரை நகலைப் பதிவிறக்க", "Save portal note": "தளக் குறிப்பைச் சேமிக்க", "Saved portal notes": "சேமித்த தளக் குறிப்புகள்",
+  "Open official login": "அதிகாரப்பூர்வ உள்நுழைவைத் திறக்க", "View": "பார்க்க", "Edit": "திருத்து", "Delete": "நீக்கு",
+  "Document Vault": "ஆவண சேமிப்பு", "Official document storage": "அதிகாரப்பூர்வ ஆவண சேமிப்பு",
+  "Open DigiLocker": "DigiLocker-ஐத் திறக்க", "Saved document checklist": "சேமித்த ஆவண சரிபார்ப்பு பட்டியல்",
+  "No document checklist items saved yet.": "ஆவண சரிபார்ப்பு உருப்படிகள் இன்னும் சேமிக்கப்படவில்லை.",
+  "No portal account notes saved yet.": "தளக் கணக்கு குறிப்புகள் இன்னும் சேமிக்கப்படவில்லை.",
+  "No saved services yet.": "சேமித்த சேவைகள் இன்னும் இல்லை.", "No recently visited services yet.": "சமீபத்தில் பார்த்த சேவைகள் இன்னும் இல்லை.",
+  "Feedback / Broken Link Complaint Box": "கருத்து / பிழை இணைப்பு புகார் பெட்டி", "Submit feedback": "கருத்தைச் சமர்ப்பிக்க",
+  "My Broken Link Reports": "எனது பிழை இணைப்பு அறிக்கைகள்", "No broken-link reports submitted yet.": "பிழை இணைப்பு அறிக்கைகள் இன்னும் சமர்ப்பிக்கப்படவில்லை.",
+  "Notifications": "அறிவிப்புகள்", "Security & Locks": "பாதுகாப்பு மற்றும் பூட்டுகள்", "Save Settings": "அமைப்புகளைச் சேமிக்க",
+  "Lock Actions": "பூட்டு செயல்கள்", "Change Lock": "பூட்டை மாற்று", "Disable Lock": "பூட்டை முடக்கு",
+  "Login": "உள்நுழை", "Signup": "பதிவு செய்", "Logout": "வெளியேறு", "Admin": "நிர்வாகம்",
+  "Voice Search": "குரல் தேடல்", "AI Mode": "AI முறை", "Loading...": "ஏற்றப்படுகிறது...",
+  "Service information last updated": "சேவை தகவல் கடைசியாக புதுப்பிக்கப்பட்டது",
+  "Service information": "சேவை தகவல்", "Application steps": "விண்ணப்ப நடைமுறை", "Required Documents": "தேவையான ஆவணங்கள்",
+  "Eligibility": "தகுதி", "Fee": "கட்டணம்", "Processing Time": "செயலாக்க நேரம்", "Department": "துறை",
+  "Apply Online": "இணையவழியில் விண்ணப்பிக்க", "Online Form → Submit Offline": "இணையவழி படிவம் → நேரடியாகச் சமர்ப்பிக்க",
+  "Information/Search Only": "தகவல் / தேடல் மட்டும்", "Offline/Office Visit": "நேரில் / அலுவலக வருகை",
+  "Advertisement Permission": "விளம்பர அனுமதி", "Building Approval": "கட்டிட அனுமதி",
+  "Garbage Collection Request & Tracking": "குப்பை சேகரிப்பு கோரிக்கை மற்றும் கண்காணிப்பு",
+  "Mutation": "பட்டா மாற்றம்", "Property Name Transfer": "சொத்து பெயர் மாற்றம்"
+};
+
+Object.assign(visibleTamil, {
+  "Search services": "சேவைகளைத் தேடவும்", "Select a service to read details and open the official website.": "விவரங்களைப் படித்து அதிகாரப்பூர்வ இணையதளத்தைத் திறக்க ஒரு சேவையைத் தேர்ந்தெடுக்கவும்.",
+  "Citizen Profile Vault": "குடிமக்கள் சுயவிவர சேமிப்பு", "Official Portal Account Notes": "அதிகாரப்பூர்வ தளக் கணக்கு குறிப்புகள்", "Document Vault": "ஆவண சேமிப்பு",
+  "Save reusable details for future applications. You can copy these while filling official websites.": "எதிர்கால விண்ணப்பங்களுக்காக மீண்டும் பயன்படுத்தக்கூடிய விவரங்களைச் சேமிக்கவும்.",
+  "Save official portal URL, username and password hint. Real passwords and automatic logins are not stored or performed.": "அதிகாரப்பூர்வ தள URL, பயனர்பெயர் மற்றும் கடவுச்சொல் குறிப்பைச் சேமிக்கவும். உண்மையான கடவுச்சொற்கள் சேமிக்கப்படாது.",
+  "Add PDFs, document files or images for your own reference. Official websites still require manual upload by the citizen.": "உங்கள் குறிப்புக்காக PDF, ஆவணங்கள் அல்லது படங்களைச் சேர்க்கவும். அதிகாரப்பூர்வ இணையதளங்களில் பதிவேற்றத்தை நீங்களே செய்ய வேண்டும்.",
+  "Save Profile Vault": "சுயவிவர சேமிப்பைச் சேமிக்க", "Save portal note": "தளக் குறிப்பைச் சேமிக்க", "Save document note": "ஆவணக் குறிப்பைச் சேமிக்க",
+  "Copy details": "விவரங்களை நகலெடுக்க", "Download text copy": "உரை நகலைப் பதிவிறக்க", "Copy document checklist": "ஆவணப் பட்டியலை நகலெடுக்க",
+  "Full name": "முழுப் பெயர்", "Name in Tamil": "தமிழில் பெயர்", "Date of birth": "பிறந்த தேதி", "Gender": "பாலினம்", "Female": "பெண்", "Male": "ஆண்", "Other": "மற்றவை", "Phone": "தொலைபேசி", "Email": "மின்னஞ்சல்", "District": "மாவட்டம்", "Taluk": "வட்டம்", "Village / Town": "கிராமம் / நகரம்", "Local body": "உள்ளாட்சி அமைப்பு", "Pincode": "அஞ்சல் குறியீடு", "Occupation": "தொழில்", "Annual income": "ஆண்டு வருமானம்", "Save Changes": "மாற்றங்களைச் சேமிக்க", "Cancel": "ரத்து செய்",
+  "Official portal name": "அதிகாரப்பூர்வ தளப் பெயர்", "Official URL": "அதிகாரப்பூர்வ URL", "Username / registered mobile / email": "பயனர்பெயர் / பதிவு செய்த கைபேசி / மின்னஞ்சல்", "Password hint only": "கடவுச்சொல் குறிப்பு மட்டும்", "Account status": "கணக்கு நிலை", "Not created": "உருவாக்கப்படவில்லை", "Created": "உருவாக்கப்பட்டது", "OTP required": "OTP தேவை", "Needs update": "புதுப்பிப்பு தேவை",
+  "Document type": "ஆவண வகை", "Document number hint": "ஆவண எண் குறிப்பு", "File location note": "கோப்பு இருப்பிடக் குறிப்பு", "Issuing authority": "வழங்கிய அதிகாரம்", "Expiry date": "காலாவதி தேதி", "Upload PDF / image / document": "PDF / படம் / ஆவணத்தைப் பதிவேற்றவும்", "Expiry reminders": "காலாவதி நினைவூட்டல்கள்", "No expiry": "காலாவதி இல்லை", "Not saved": "சேமிக்கப்படவில்லை", "Reference:": "குறிப்பு:", "File:": "கோப்பு:", "File location:": "கோப்பு இருப்பிடம்:", "Authority:": "அதிகாரம்:", "Expiry:": "காலாவதி:",
+  "Forgot Password": "கடவுச்சொல்லை மறந்துவிட்டீர்களா?", "Forgot Password?": "கடவுச்சொல்லை மறந்துவிட்டீர்களா?", "Confirm Password": "கடவுச்சொல்லை உறுதிப்படுத்தவும்", "Register with Google": "Google மூலம் பதிவு செய்", "Login with Google": "Google மூலம் உள்நுழை", "Show": "காட்டு", "Hide": "மறை", "Send Reset Link": "மீட்டமைப்பு இணைப்பை அனுப்பவும்", "Report Broken Link": "பிழையான இணைப்பைப் புகாரளிக்கவும்", "Submit": "சமர்ப்பிக்கவும்", "Message": "செய்தி", "Type": "வகை", "Broken Link": "பிழையான இணைப்பு", "Missing Service": "காணாமல் போன சேவை", "Wrong Details": "தவறான விவரங்கள்",
+  "Lock status:": "பூட்டு நிலை:", "No lock": "பூட்டு இல்லை", "PIN saved": "PIN சேமிக்கப்பட்டது", "Pattern saved": "முறை சேமிக்கப்பட்டது", "Protected Modules": "பாதுகாக்கப்படும் தொகுதிகள்", "Lock Actions": "பூட்டு செயல்கள்", "Change your PIN/pattern, or disable the lock completely.": "உங்கள் PIN/முறையை மாற்றவும் அல்லது பூட்டை முழுமையாக முடக்கவும்.", "Change Lock": "பூட்டை மாற்று", "Set PIN": "PIN அமைக்கவும்", "Set Pattern": "முறையை அமைக்கவும்", "Unlock timeout (minutes)": "திறப்பு நேரம் (நிமிடங்கள்)", "Current status:": "தற்போதைய நிலை:", "Saved": "சேமிக்கப்பட்டது",
+  "Bookmark": "புக்மார்க்", "Open official login": "அதிகாரப்பூர்வ உள்நுழைவைத் திறக்க", "Use official emergency channels directly. This gateway only displays reference links.": "அதிகாரப்பூர்வ அவசர வழிகளை நேரடியாகப் பயன்படுத்தவும். இந்த நுழைவாயில் குறிப்புத் தகவல்களை மட்டும் காட்டுகிறது.", "Feedback / Broken Link Complaint Box": "கருத்து / பிழையான இணைப்பு புகார் பெட்டி", "My Broken Link Reports": "எனது பிழையான இணைப்பு அறிக்கைகள்", "Open official reference": "அதிகாரப்பூர்வ குறிப்பைத் திறக்க"
+});
 
 const titleMap = {
   dashboard: ["Dashboard", "டாஷ்போர்டு"],
@@ -135,10 +210,47 @@ const titleMap = {
   emergency: ["Emergency Services", "அவசர சேவைகள்"],
   feedback: ["Feedback and Broken Links", "கருத்து மற்றும் பிழை இணைப்புகள்"]
 };
-titleMap.settings = ["Settings", "Settings"];
+titleMap.settings = ["Settings", "அமைப்புகள்"];
 
-function t(key) {
-  return i18n[state.lang][key] || i18n.en[key] || key;
+function t(key, variables = {}) {
+  let value = i18n[state.lang][key] || i18n.en[key] || key;
+  Object.entries(variables).forEach(([name, replacement]) => { value = value.replaceAll(`{${name}}`, String(replacement)); });
+  return value;
+}
+
+function translateRenderedUi() {
+  const tamilToEnglish = Object.fromEntries(Object.entries(visibleTamil).map(([english, tamil]) => [tamil, english]));
+  const translate = value => {
+    if (state.lang === "en" && tamilToEnglish[value]) return tamilToEnglish[value];
+    if (state.lang !== "ta") return value;
+    if (visibleTamil[value]) return visibleTamil[value];
+    let match = value.match(/^(\d+) services$/);
+    if (match) return `${match[1]} சேவைகள்`;
+    match = value.match(/^Last updated:\s*(.+)$/);
+    if (match) return `கடைசியாக புதுப்பிக்கப்பட்டது: ${match[1]}`;
+    match = value.match(/^Service information last updated:\s*(.+)$/);
+    if (match) return `சேவை தகவல் கடைசியாக புதுப்பிக்கப்பட்டது: ${match[1]}`;
+    return value;
+  };
+  const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+  const nodes = [];
+  while (walker.nextNode()) nodes.push(walker.currentNode);
+  nodes.forEach(node => {
+    const value = node.nodeValue.trim();
+    if (value) {
+      const translated = translate(value);
+      if (translated !== value) node.nodeValue = node.nodeValue.replace(value, translated);
+    }
+  });
+  document.querySelectorAll("input[placeholder], textarea[placeholder], [title], [aria-label]").forEach(el => {
+    ["placeholder", "title", "aria-label"].forEach(attr => {
+      if (el.hasAttribute(attr)) {
+        const current = el.getAttribute(attr);
+        const translated = translate(current);
+        if (translated !== current) el.setAttribute(attr, translated);
+      }
+    });
+  });
 }
 
 function esc(value) {
@@ -241,11 +353,13 @@ function handleAuthParams() {
 
 function applyPreferences() {
   document.body.classList.toggle("dark", state.dark);
+  document.documentElement.lang = state.lang === "ta" ? "ta" : "en";
   document.getElementById("languageToggle").checked = state.lang === "ta";
   document.querySelectorAll("[data-i18n]").forEach(el => {
     el.textContent = t(el.dataset.i18n);
   });
   document.getElementById("pageTitle").textContent = currentTitle();
+  translateRenderedUi();
 }
 
 function currentTitle() {
@@ -364,7 +478,17 @@ function renderCategoryFilter() {
   select.value = selected;
 }
 function categoryName(category) {
-  return state.lang === "ta" ? category.ta : category.name;
+  if (state.lang !== "ta") return category.name;
+  return category.ta || tamilCategory(category.id || category.name) || category.name;
+}
+
+function localBodyName(value) {
+  if (state.lang !== "ta") return value;
+  return ({
+    "Village Panchayat": "கிராம ஊராட்சி", "Panchayat Union (Block)": "ஊராட்சி ஒன்றியம் (வட்டாரம்)",
+    "District Panchayat": "மாவட்ட ஊராட்சி", "Town Panchayat": "பேரூராட்சி", "Municipality": "நகராட்சி",
+    "Municipal Corporation": "மாநகராட்சி", "Cantonment where applicable": "தேவைப்படும் இடங்களில் கண்டோன்மென்ட்"
+  })[value] || value;
 }
 
 function getCategory(id) {
@@ -387,7 +511,98 @@ function serviceLabelIcon(label) {
 function serviceLabelLine(service) {
   const label = service.service_label || "";
   if (!label) return "";
-  return `<p class="service-label">${serviceLabelIcon(label)} ${esc(label)}</p>`;
+  const translated = state.lang === "ta" ? ({
+    "Apply Online": "இணையவழியில் விண்ணப்பிக்கவும்",
+    "Online Form → Submit Offline": "ஆன்லைன் படிவம் → அலுவலகத்தில் சமர்ப்பிக்கவும்",
+    "Information/Search Only": "தகவல் / தேடல் மட்டும்",
+    "Offline/Office Visit": "நேரில் அலுவலகத்தை அணுகவும்"
+  })[label] || label : label;
+  return `<p class="service-label">${serviceLabelIcon(label)} ${esc(translated)}</p>`;
+}
+
+function localizedService(service, field, fallback = "") {
+  if (state.lang !== "ta") return service?.[field] || fallback;
+  const tamilField = `${field}_ta`;
+  if (service?.[tamilField]) return service[tamilField];
+  if (field === "name") return tamilServiceName(service?.name) || fallback;
+  if (field === "description") {
+    const name = tamilServiceName(service?.name) || "இந்த சேவை";
+    const category = tamilCategory(service?.category);
+    return `${name} தொடர்பான அதிகாரப்பூர்வ தகவல் மற்றும் வழிகாட்டுதல். ${category ? `${category} பிரிவில் ` : ""}சேவை கிடைக்கும் தன்மை மற்றும் நடைமுறை தொடர்பான தற்போதைய விவரங்களுக்கு அதிகாரப்பூர்வ இணையதளத்தைப் பார்க்கவும்.`;
+  }
+  if (field === "category") return tamilCategory(service?.category) || fallback;
+  if (field === "department") return service?.department ? "தொடர்புடைய அரசு துறை மற்றும் உள்ளாட்சி அலுவலகம்." : fallback;
+  if (field === "status") return tamilStatus(service?.status) || fallback;
+  if (field === "eligibility") return service?.eligibility ? "இந்த சேவைக்கான தகுதி விவரங்களுக்கு அதிகாரப்பூர்வ இணையதளத்தைப் பார்க்கவும்." : fallback;
+  if (field === "required_documents") return service?.required_documents ? "தேவையான ஆவணங்களின் தற்போதைய பட்டியலுக்கு அதிகாரப்பூர்வ இணையதளத்தைப் பார்க்கவும்." : fallback;
+  if (field === "application_steps") return service?.application_steps ? "அதிகாரப்பூர்வ இணையதளத்தில் உள்ள விண்ணப்ப வழிமுறைகளைப் பின்பற்றவும்." : fallback;
+  if (field === "processing_time") return service?.processing_time ? "செயலாக்க நேரம் அதிகாரப்பூர்வ துறையைப் பொறுத்தது." : fallback;
+  if (field === "fee") return service?.fee ? "கட்டண விவரங்களுக்கு அதிகாரப்பூர்வ இணையதளத்தைப் பார்க்கவும்." : fallback;
+  return visibleTamil[service?.[field]] || (service?.[field] ? "தகவல் அதிகாரப்பூர்வ இணையதளத்தில் கிடைக்கிறது." : fallback);
+}
+
+const tamilServiceWords = {
+  advertisement: "விளம்பர", permission: "அனுமதி", building: "கட்டிட", approval: "அனுமதி", plan: "வரைபட", completion: "நிறைவு", license: "உரிமம்", licence: "உரிமம்", temporary: "தற்காலிக", construction: "கட்டுமான", demolition: "இடிப்பு", hoarding: "விளம்பரப் பலகை", layout: "மனைப்பிரிவு", occupancy: "பயன்பாட்டு", road: "சாலை", cutting: "வெட்டும்", cell: "கைபேசி", tower: "கோபுர", garbage: "குப்பை", collection: "சேகரிப்பு", request: "கோரிக்கை", tracking: "கண்காணிப்பு", mutation: "மாற்றம்", property: "சொத்து", name: "பெயர்", transfer: "மாற்றம்", sewer: "கழிவுநீர்", sewerage: "கழிவுநீர்", street: "தெரு", vendor: "விற்பனையாளர்", tax: "வரி", assessment: "மதிப்பீடு", trade: "வணிக", water: "நீர்", connection: "இணைப்பு", birth: "பிறப்பு", death: "இறப்பு", certificate: "சான்றிதழ்", registration: "பதிவு", register: "பதிவேடு", download: "பதிவிறக்கம்", search: "தேடல்", delayed: "தாமதமான", still: "இறந்த", no: "இல்லை", due: "பாக்கி", community: "சமூக", hall: "மண்டப", booking: "முன்பதிவு", councillor: "மன்ற உறுப்பினர்", election: "தேர்தல்", information: "தகவல்", marriage: "திருமண", panchayat: "ஊராட்சி", president: "தலைவர்", pension: "ஓய்வூதியம்", public: "பொது", ground: "மைதான", ward: "வார்டு", electricity: "மின்சாரம்", bill: "கட்டண ரசீது", status: "நிலை", disaster: "பேரிடர்", emergency: "அவசரம்", contact: "தொடர்பு", numbers: "எண்கள்", fire: "தீயணைப்பு", station: "நிலையம்", flood: "வெள்ளம்", control: "கட்டுப்பாடு", government: "அரசு", hospital: "மருத்துவமனை", police: "காவல்துறை", primary: "முதன்மை", health: "சுகாதாரம்", centre: "மையம்", veterinary: "கால்நடை", assistant: "உதவி", engineer: "பொறியாளர்", bill: "கட்டண ரசீது", collector: "வசூலிப்பாளர்", commissioner: "ஆணையர்", executive: "நிர்வாக", officer: "அலுவலர்", junior: "இளநிலை", mayor: "மேயர்", municipal: "நகராட்சி", chairman: "தலைவர்", revenue: "வருவாய்", sanitary: "சுகாதார", inspector: "ஆய்வாளர்", vice: "துணை", members: "உறுப்பினர்கள்", fees: "கட்டணங்கள்", fee: "கட்டணம்", payment: "கட்டணம்", lease: "குத்தகை", professional: "தொழில்முறை", outstanding: "நிலுவை", receipt: "ரசீது", history: "வரலாறு", calculator: "கணிப்பான்", view: "பார்வை", appeal: "மேல்முறையீடு", against: "எதிரான", land: "நிலம்", chitta: "சிட்டா", patta: "பட்டா", boundary: "எல்லை", verification: "சரிபார்ப்பு", certified: "சான்றளிக்கப்பட்ட", copy: "நகல்", document: "ஆவணம்", encumbrance: "வில்லங்க", guideline: "வழிகாட்டி", ownership: "உரிமை", survey: "நில அளவை", map: "வரைபடம்", maps: "வரைபடங்கள்", number: "எண்", details: "விவரங்கள்", fmb: "FMB", sketch: "வரைபடம்", natham: "நத்தம்", udR: "UDR", records: "பதிவுகள்", complaint: "புகார்", illegal: "சட்டவிரோத", encroachment: "ஆக்கிரமிப்பு", mosquito: "கொசு", noise: "ஒலி", pollution: "மாசு", open: "திறந்த", drain: "வடிகால்", park: "பூங்கா", stray: "தெருநாய்", animal: "விலங்கு", trees: "மரங்கள்", annual: "ஆண்டு", reports: "அறிக்கைகள்", asset: "சொத்து", council: "மன்ற", meetings: "கூட்டங்கள்", development: "மேம்பாட்டு", projects: "திட்டங்கள்", budget: "வரவு செலவு", agenda: "நிகழ்ச்சி நிரல்", resolutions: "தீர்மானங்கள்", smart: "ஸ்மார்ட்", city: "நகரம்", tenders: "டெண்டர்கள்", street: "தெரு", burial: "அடக்கம்", bus: "பேருந்து", stand: "நிலையம்", libraries: "நூலகங்கள்", markets: "சந்தைகள்", parks: "பூங்காக்கள்", toilets: "கழிப்பறைகள்", blockage: "அடைப்பு", new: "புதிய", reconnection: "மறுஇணைப்பு", septic: "செப்டிக்", tank: "தொட்டி", cleaning: "சுத்தம்", sewage: "கழிவுநீர்", underground: "நிலத்தடி", drainage: "வடிகால்", commercial: "வணிக", domestic: "வீட்டு", disconnection: "துண்டிப்பு", leakage: "கசிவு", meter: "மீட்டர்", reading: "வாசிப்பு", pipeline: "குழாய்", tanker: "டேங்கர்", schemes: "திட்டங்கள்", green: "பசுமை", housing: "வீட்டு வசதி", rain: "மழை", harvesting: "சேகரிப்பு", self: "சுய", help: "உதவி", group: "குழு", solid: "திட", waste: "கழிவு", urban: "நகர்ப்புற", poverty: "வறுமை", factory: "தொழிற்சாலை", cancellation: "ரத்து", renewal: "புதுப்பிப்பு", slaughter: "இறைச்சி", house: "வீடு", transparency: "வெளிப்படைத்தன்மை", rti: "RTI", staff: "பணியாளர்", work: "பணி", progress: "முன்னேற்றம்", biomedical: "உயிரியல் மருத்துவ", bulk: "மொத்த", pickup: "சேகரிப்பு", door: "வீட்டு", vehicle: "வாகன", plastic: "நெகிழி", dustbin: "குப்பைத்தொட்டி", meter: "மீட்டர்"
+};
+
+Object.assign(tamilServiceWords, {
+  correction: "திருத்தம்", management: "மேலாண்மை", programs: "திட்டங்கள்", program: "திட்டம்", charges: "கட்டணங்கள்", user: "பயனர்", vacant: "காலி", drinking: "குடிநீர்", toilet: "கழிப்பறை", village: "கிராம", alleviation: "ஒழிப்பு", citizen: "குடிமக்கள்", charter: "சாசனம்", timelines: "காலக்கெடுக்கள்", directory: "அடைவு", audit: "தணிக்கை", staff: "பணியாளர்", market: "சந்தை", shop: "கடை", rent: "வாடகை", solid: "திட", e: "மின்", a: "ஏ", collection: "சேகரிப்பு", form: "படிவம்", submit: "சமர்ப்பித்தல்", online: "ஆன்லைன்", offline: "நேரில்", official: "அதிகாரப்பூர்வ", source: "மூலம்", related: "தொடர்புடைய", services: "சேவைகள்", service: "சேவை", time: "நேரம்", application: "விண்ணப்பம்", applications: "விண்ணப்பங்கள்", details: "விவரங்கள்", government: "அரசு", links: "இணைப்புகள்", link: "இணைப்பு", status: "நிலை", water: "நீர்", connection: "இணைப்பு", electricity: "மின்சாரம்", utility: "வசதி", utilities: "வசதிகள்", records: "பதிவுகள்", register: "பதிவேடு", tax: "வரி", fees: "கட்டணங்கள்", payment: "கட்டணம்", payments: "கட்டணங்கள்", property: "சொத்து", land: "நிலம்", birth: "பிறப்பு", death: "இறப்பு", certificate: "சான்றிதழ்", certificates: "சான்றிதழ்கள்", building: "கட்டிடம்", construction: "கட்டுமானம்", trade: "வணிகம்", business: "வணிகம்", waste: "கழிவு", public: "பொது", information: "தகவல்", transparency: "வெளிப்படைத்தன்மை", welfare: "நலன்", schemes: "திட்டங்கள்", administrative: "நிர்வாக", pay: "செலுத்தல்", value: "மதிப்பு", dead: "இறந்த", removal: "அகற்றல்", light: "விளக்கு", meeting: "கூட்டம்", plans: "திட்டங்கள்", plan: "திட்டம்", tender: "டெண்டர்", tenders: "டெண்டர்கள்", crematorium: "சுடுகாடு", points: "இடங்கள்", parking: "வாகன நிறுத்தம்", food: "உணவு", stall: "கடை"
+});
+
+function tamilServiceName(value) {
+  const name = String(value || "").trim();
+  if (!name) return "";
+  if (visibleTamil[name]) return visibleTamil[name];
+  return name.split(/(\s+|&|\/|-)/).map(part => {
+    const key = part.toLowerCase();
+    return tamilServiceWords[key] || part;
+  }).join("").replace(/\s+/g, " ").trim();
+}
+
+function tamilCategory(value) {
+  const key = String(value || "").trim().toLowerCase();
+  return ({ applications: "விண்ணப்பங்கள்", "birth and death": "பிறப்பு மற்றும் இறப்பு", birth_death: "பிறப்பு மற்றும் இறப்பு", building: "கட்டிடங்கள்", building_construction: "கட்டிடங்கள்", certificates: "சான்றிதழ்கள்", citizen_services: "குடிமக்கள் சேவைகள்", emergency_services: "அவசர சேவைகள்", officials_directory: "அலுவலர் அடைவு", payments: "கட்டணங்கள்", property_land: "நிலம் மற்றும் சொத்து", property_tax: "சொத்து வரி", public_complaints: "பொதுமக்கள் புகார்கள்", public_information: "பொது தகவல்", public_records: "பொது பதிவுகள்", public_utilities: "பொது வசதிகள்", sewerage: "கழிவுநீர்", tax_dashboard: "வரி டாஷ்போர்டு", trade_business: "வணிகம்", transparency: "வெளிப்படைத்தன்மை", waste_management: "கழிவு மேலாண்மை", water_supply: "குடிநீர்", welfare_schemes: "நலத்திட்டங்கள்", "electricity / utility services": "மின்சாரம் / பயன்பாட்டு சேவைகள்", "public utilities": "பொது வசதிகள்", "public information": "பொது தகவல்", "public records": "பொது பதிவுகள்", "local government services": "உள்ளாட்சி சேவைகள்" })[key] || visibleTamil[value] || value || "";
+}
+
+function tamilCategoryDescription(value) {
+  return ({
+    property_land: "அதிகாரப்பூர்வ நிலப் பதிவுகள், பதிவு, நில அளவை, திட்டமிடல் மற்றும் அனுமதி இணையதளங்களைக் கண்டறியவும்.",
+    property_tax: "சொத்து வரியைப் பார்ப்பது, செலுத்துவது, ரசீது மற்றும் மதிப்பீட்டிற்கான அதிகாரப்பூர்வ இணைப்புகள்.",
+    water_supply: "குடிநீர் இணைப்பு, கட்டணம், செலுத்துதல் மற்றும் புகார்களுக்கான அதிகாரப்பூர்வ தளங்கள்.",
+    sewerage: "கழிவுநீர், நிலத்தடி வடிகால், செப்டிக் மற்றும் அடைப்பு சேவை இணைப்புகள்.",
+    building_construction: "திட்ட அனுமதி, ஒப்புதல், கட்டுமானம் மற்றும் அனுமதி இணைப்புகள்.",
+    trade_business: "உள்ளூர் வணிகங்களுக்கான அதிகாரப்பூர்வ உரிமம் மற்றும் புதுப்பிப்பு இணைப்புகள்.",
+    birth_death: "பிறப்பு பதிவு, சான்றிதழ் தேடல் மற்றும் பதிவிறக்க இணைப்புகள்.",
+    waste_management: "உள்ளாட்சி கழிவு மேலாண்மை மற்றும் புகார் இணைப்புகள்.",
+    public_complaints: "அதிகாரப்பூர்வ புகார் இணையதளங்கள் மற்றும் துறை புகார் இணைப்புகள்.",
+    citizen_services: "முன்பதிவு, வார்டு விவரங்கள், பிரதிநிதிகள் மற்றும் குடிமக்கள் சேவைகள்.",
+    tax_dashboard: "அதிகாரப்பூர்வ வரி மற்றும் கட்டண செலுத்தும் தளங்களின் ஒருங்கிணைந்த பட்டியல்.",
+    certificates: "அதிகாரப்பூர்வ சான்றிதழ் விண்ணப்பம் மற்றும் பதிவிறக்க ஆதாரங்கள்.",
+    applications: "பொதுவான உள்ளாட்சி சேவைகளுக்கான அதிகாரப்பூர்வ விண்ணப்ப இணைப்புகள்.",
+    public_information: "வரவு செலவு, டெண்டர்கள், கூட்டங்கள், வரைபடங்கள், திட்டங்கள் மற்றும் அறிக்கைகள்.",
+    welfare_schemes: "உள்ளாட்சி தொடர்பான நலன் மற்றும் வளர்ச்சித் திட்டங்கள்.",
+    payments: "அதிகாரப்பூர்வ கட்டண இணையதளங்கள் மட்டும். இங்கே கட்டணம் வசூலிக்கப்படாது.",
+    officials_directory: "வெளியிடப்பட்ட அதிகாரப்பூர்வ தொடர்பு மற்றும் அலுவலர் அடைவு இணைப்புகள்.",
+    public_records: "அதிகாரப்பூர்வ ஆதாரங்களில் இருந்து பதிவேடுகள், வரைபடங்கள், தீர்மானங்கள் மற்றும் சொத்து பதிவுகள்.",
+    emergency_services: "அதிகாரப்பூர்வ அவசர மற்றும் அத்தியாவசிய பொது சேவை தகவல்கள்.",
+    public_utilities: "பொது கழிப்பறைகள், பூங்காக்கள், மண்டபங்கள், சந்தைகள், நூலகங்கள் மற்றும் பிற வசதிகள்.",
+    transparency: "RTI, வரவு செலவு, தணிக்கை, டெண்டர்கள், குடிமக்கள் சாசனம் மற்றும் காலக்கெடுக்கள்."
+  })[String(value || "").toLowerCase()] || "அதிகாரப்பூர்வ அரசு சேவைகள் மற்றும் தொடர்புடைய வழிகாட்டுதல் தகவல்கள்.";
+}
+
+function tamilStatus(value) {
+  return ({ "Apply Online": "ஆன்லைனில் விண்ணப்பிக்கவும்", "Online Form → Submit Offline": "ஆன்லைன் படிவம் → அலுவலகத்தில் சமர்ப்பிக்கவும்", "Information/Search Only": "தகவல் / தேடல் மட்டும்", "Offline/Office Visit": "நேரில் அலுவலகத்தை அணுகவும்" })[value] || value || "";
+}
+
+function localizedServiceLabelNote(service) {
+  const label = service.service_label || "";
+  if (state.lang !== "ta") return service.service_label_note || "";
+  return ({
+    "Apply Online": "இணையவழியில் விண்ணப்பிக்கலாம். தகுதி மற்றும் தேவையான ஆவணங்களைப் பார்த்து அதிகாரப்பூர்வ தளத்தில் சமர்ப்பிக்கவும்.",
+    "Online Form → Submit Offline": "முதலில் படிவத்தை இணையத்தில் நிரப்பி, தேவையான மீதிப் படிகளை நேரில் முடிக்கவும்.",
+    "Information/Search Only": "சேவை தகவல், தகுதி, அலுவலக விவரங்கள் மற்றும் தொடர்புடைய வழிகாட்டுதலைப் பார்க்கலாம்.",
+    "Offline/Office Visit": "சேவை தகவலைப் பார்த்து அலுவலகத்திற்குச் சென்று நேரில் செயல்முறையை முடிக்கவும்."
+  })[label] || service.service_label_note || "";
 }
 
 function renderDashboard() {
@@ -411,8 +626,8 @@ function renderDashboard() {
       ${categories.map(c => `
         <button class="item category-tile" data-category-jump="${esc(c.id)}">
           <h3>${esc(categoryName(c))}</h3>
-          <p>${esc(c.description)}</p>
-          <span class="badge">${services.filter(s => s.category === c.id).length} services</span>
+          <p>${esc(state.lang === "ta" ? tamilCategoryDescription(c.id) : c.description)}</p>
+          <span class="badge">${services.filter(s => s.category === c.id).length} ${state.lang === "ta" ? "சேவைகள்" : "services"}</span>
         </button>
       `).join("")}
     </div>
@@ -472,13 +687,13 @@ function renderDirectory() {
       </select>
       <select id="bodyFilter">
         <option value="" ${!filters.body ? "selected" : ""}>All local bodies</option>
-        <option ${filters.body === "Village Panchayat" ? "selected" : ""}>Village Panchayat</option>
-        <option ${filters.body === "Panchayat Union (Block)" ? "selected" : ""}>Panchayat Union (Block)</option>
-        <option ${filters.body === "District Panchayat" ? "selected" : ""}>District Panchayat</option>
-        <option ${filters.body === "Town Panchayat" ? "selected" : ""}>Town Panchayat</option>
-        <option ${filters.body === "Municipality" ? "selected" : ""}>Municipality</option>
-        <option ${filters.body === "Municipal Corporation" ? "selected" : ""}>Municipal Corporation</option>
-        <option ${filters.body === "Cantonment where applicable" ? "selected" : ""}>Cantonment where applicable</option>
+        <option value="Village Panchayat" ${filters.body === "Village Panchayat" ? "selected" : ""}>${esc(localBodyName("Village Panchayat"))}</option>
+        <option value="Panchayat Union (Block)" ${filters.body === "Panchayat Union (Block)" ? "selected" : ""}>${esc(localBodyName("Panchayat Union (Block)"))}</option>
+        <option value="District Panchayat" ${filters.body === "District Panchayat" ? "selected" : ""}>${esc(localBodyName("District Panchayat"))}</option>
+        <option value="Town Panchayat" ${filters.body === "Town Panchayat" ? "selected" : ""}>${esc(localBodyName("Town Panchayat"))}</option>
+        <option value="Municipality" ${filters.body === "Municipality" ? "selected" : ""}>${esc(localBodyName("Municipality"))}</option>
+        <option value="Municipal Corporation" ${filters.body === "Municipal Corporation" ? "selected" : ""}>${esc(localBodyName("Municipal Corporation"))}</option>
+        <option value="Cantonment where applicable" ${filters.body === "Cantonment where applicable" ? "selected" : ""}>${esc(localBodyName("Cantonment where applicable"))}</option>
       </select>
     </section>
     <div class="section-title">
@@ -738,19 +953,19 @@ function serviceCard(service) {
     <article class="item service-card">
       <div class="item-head">
         <div>
-          <h3>${esc(service.name)}</h3>
+          <h3>${esc(localizedService(service, "name", "சேவை"))}</h3>
           ${serviceLabelLine(service)}
         </div>
         <button class="small-icon ${saved ? "saved" : ""}" data-bookmark="${esc(service.id)}" title="Bookmark">★</button>
       </div>
-      <p>${esc(service.description)}</p>
+      <p>${esc(localizedService(service, "description"))}</p>
       <div class="card-tags">
-        <span class="badge">${esc(categoryName(category))}</span>
-        ${service.officialWebsite ? `<span class="badge good">Official website</span>` : ""}
+        <span class="badge">${esc(localizedService(service, "category", categoryName(category)))}</span>
+        ${service.officialWebsite ? `<span class="badge good">${esc(t("officialWebsite"))}</span>` : ""}
       </div>
       <div class="row-actions">
-        <button class="primary" data-service="${esc(service.id)}">Details</button>
-        <button class="secondary" data-open-official="${esc(service.id)}">Official website</button>
+        <button class="primary" data-service="${esc(service.id)}">${esc(t("details"))}</button>
+        <button class="secondary" data-open-official="${esc(service.id)}">${esc(t("officialWebsite"))}</button>
       </div>
     </article>
   `;
@@ -958,20 +1173,20 @@ function openService(serviceId) {
   if (!service) return;
   state.activeServiceId = serviceId;
   recordVisit(serviceId);
-  document.getElementById("serviceTitle").textContent = service.name;
-  document.getElementById("serviceDept").textContent = service.department;
+  document.getElementById("serviceTitle").textContent = localizedService(service, "name", "சேவை");
+  document.getElementById("serviceDept").textContent = localizedService(service, "department");
   const details = [
-    ["Service Name", service.name],
-    ["Processing Department", service.department],
-    ["Category", categoryName(getCategory(service.category))],
-    ["Description", service.description],
-    ["Eligibility", service.eligibility],
-    ["Required Documents", service.documents],
-    ["Application Steps", service.application_steps],
-    ["Processing Time", service.processing_time],
-    ["Fee", service.fee],
-    ["Official Website", service.officialWebsite],
-    ["Status", service.status],
+    [state.lang === "ta" ? "சேவை பெயர்" : "Service Name", localizedService(service, "name")],
+    [state.lang === "ta" ? "செயலாக்கத் துறை" : "Processing Department", localizedService(service, "department")],
+    [state.lang === "ta" ? "வகை" : "Category", state.lang === "ta" ? tamilCategory(service.category) : categoryName(getCategory(service.category))],
+    [state.lang === "ta" ? "விளக்கம்" : "Description", localizedService(service, "description")],
+    [state.lang === "ta" ? "தகுதி" : "Eligibility", localizedService(service, "eligibility")],
+    [state.lang === "ta" ? "தேவையான ஆவணங்கள்" : "Required Documents", localizedService(service, "documents")],
+    [state.lang === "ta" ? "விண்ணப்ப நடைமுறை" : "Application Steps", localizedService(service, "application_steps")],
+    [state.lang === "ta" ? "செயலாக்க நேரம்" : "Processing Time", localizedService(service, "processing_time")],
+    [state.lang === "ta" ? "கட்டணம்" : "Fee", localizedService(service, "fee")],
+    [state.lang === "ta" ? "அதிகாரப்பூர்வ இணையதளம்" : "Official Website", service.officialWebsite],
+    [state.lang === "ta" ? "நிலை" : "Status", localizedService(service, "status")],
   ].filter(([, value]) => String(value || "").trim());
   document.getElementById("serviceBody").innerHTML = `
     <div class="detail-grid">
@@ -980,7 +1195,7 @@ function openService(serviceId) {
     ${service.service_label ? `
       <div class="service-info-box">
         <strong>${esc(service.service_label)}</strong>
-        <p>${esc(service.service_label_note || "")}</p>
+      <p>${esc(localizedServiceLabelNote(service))}</p>
       </div>
     ` : ""}
     <div class="form-assist-box">
@@ -2572,11 +2787,11 @@ function renderAiServiceCard(service, question = "") {
   const wantsDownload = complete || /download/.test(q);
   const wantsWebsite = complete || /official website|official site/.test(q);
   const buttons = [];
-  if (wantsApplication && service.application_url) buttons.push(`<button class="primary" data-open-ai-url="${esc(service.application_url)}">Open Application</button>`);
-  if (wantsPayment && service.payment_url) buttons.push(`<button class="secondary" data-open-ai-url="${esc(service.payment_url)}">Open Payment</button>`);
-  if (wantsStatus && service.status_url) buttons.push(`<button class="secondary" data-open-ai-url="${esc(service.status_url)}">Track Status</button>`);
-  if (wantsDownload && service.download_url) buttons.push(`<button class="secondary" data-open-ai-url="${esc(service.download_url)}">Download</button>`);
-  if (wantsWebsite && service.official_website) buttons.push(`<button class="secondary" data-open-ai-url="${esc(service.official_website)}">Open Official Website</button>`);
+  if (wantsApplication && service.application_url) buttons.push(`<button class="primary" data-open-ai-url="${esc(service.application_url)}">${state.lang === "ta" ? "விண்ணப்பத்தைத் திறக்க" : "Open Application"}</button>`);
+  if (wantsPayment && service.payment_url) buttons.push(`<button class="secondary" data-open-ai-url="${esc(service.payment_url)}">${state.lang === "ta" ? "கட்டணத்தைத் திறக்க" : "Open Payment"}</button>`);
+  if (wantsStatus && service.status_url) buttons.push(`<button class="secondary" data-open-ai-url="${esc(service.status_url)}">${state.lang === "ta" ? "நிலையைப் பார்க்க" : "Track Status"}</button>`);
+  if (wantsDownload && service.download_url) buttons.push(`<button class="secondary" data-open-ai-url="${esc(service.download_url)}">${state.lang === "ta" ? "பதிவிறக்க" : "Download"}</button>`);
+  if (wantsWebsite && service.official_website) buttons.push(`<button class="secondary" data-open-ai-url="${esc(service.official_website)}">${state.lang === "ta" ? "அதிகாரப்பூர்வ இணையதளத்தைத் திறக்க" : "Open Official Website"}</button>`);
   return `
     <div class="ai-bubble ai-service-card">
       <strong>${esc(service.name || "Relevant service")}</strong>
@@ -2598,7 +2813,7 @@ async function askAi(raw = "") {
   const log = document.getElementById("aiLog");
   const statusBubble = document.createElement("div");
   statusBubble.className = "ai-bubble ai-status";
-  statusBubble.textContent = "Finding the relevant government service...";
+  statusBubble.textContent = t("searchingServices");
   log.appendChild(statusBubble);
   log.scrollTop = log.scrollHeight;
   try {
@@ -2606,12 +2821,13 @@ async function askAi(raw = "") {
       method: "POST",
       body: JSON.stringify({
         message: question,
+        language: state.lang,
         conversation_id: state.aiConversationId || "",
         service_id: state.aiContextServiceId || ""
       })
     });
     state.aiConversationId = result.conversation_id || state.aiConversationId;
-    statusBubble.textContent = "Preparing your answer...";
+    statusBubble.textContent = t("preparingAnswer");
     await new Promise(resolve => window.requestAnimationFrame(resolve));
     statusBubble.remove();
     addAiBubble(result.answer, "ai");
@@ -2632,7 +2848,7 @@ async function askAi(raw = "") {
     }
   } catch (err) {
     statusBubble.remove();
-    addAiBubble("AI service is temporarily unavailable. Please try again or use the service search.", "ai");
+    addAiBubble(t("aiUnavailable"), "ai");
   }
 }
 
