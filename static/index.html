@@ -104,13 +104,13 @@
           <strong id="authTitle">Login</strong>
           <span id="authSub">Access saved services and secure vault.</span>
         </div>
-        <button class="icon" value="cancel">×</button>
+        <button class="icon" value="cancel" title="Close" aria-label="Close">×</button>
       </div>
       <div class="auth-grid single" id="loginPanel">
         <div>
           <label>Email<input id="loginEmail" type="email" autocomplete="off" autocapitalize="off" spellcheck="false"></label>
           <label>Password
-            <div class="password-wrap"><input id="loginPassword" type="password" autocomplete="new-password" autocapitalize="off" spellcheck="false"><button type="button" data-toggle-password="loginPassword">Show</button></div>
+            <div class="password-wrap"><input id="loginPassword" type="password" autocomplete="new-password" autocapitalize="off" spellcheck="false"><button type="button" data-toggle-password="loginPassword" data-i18n="password.show">Show</button></div>
           </label>
           <button type="button" class="primary wide" id="loginButton" data-i18n="login">Login</button>
           <button type="button" class="ghost wide" id="googleLoginButton">Login with Google</button>
@@ -122,10 +122,10 @@
           <label>Name<input id="regName" placeholder="Your name"></label>
           <label>Email / Username<input id="regEmail" type="email" placeholder="name@example.com" autocomplete="off" autocapitalize="off" spellcheck="false"></label>
           <label>Password
-            <div class="password-wrap"><input id="regPassword" type="password" placeholder="At least 6 characters" autocomplete="new-password" autocapitalize="off" spellcheck="false"><button type="button" data-toggle-password="regPassword">Show</button></div>
+            <div class="password-wrap"><input id="regPassword" type="password" placeholder="At least 6 characters" autocomplete="new-password" autocapitalize="off" spellcheck="false"><button type="button" data-toggle-password="regPassword" data-i18n="password.show">Show</button></div>
           </label>
           <label>Confirm Password
-            <div class="password-wrap"><input id="regConfirmPassword" type="password" placeholder="Re-enter password" autocomplete="new-password" autocapitalize="off" spellcheck="false"><button type="button" data-toggle-password="regConfirmPassword">Show</button></div>
+            <div class="password-wrap"><input id="regConfirmPassword" type="password" placeholder="Re-enter password" autocomplete="new-password" autocapitalize="off" spellcheck="false"><button type="button" data-toggle-password="regConfirmPassword" data-i18n="password.show">Show</button></div>
           </label>
           <button type="button" class="secondary wide" id="registerButton" data-i18n="register">Register</button>
           <button type="button" class="ghost wide" id="googleLoginButtonSignup">Register with Google</button>
@@ -141,7 +141,7 @@
           <strong>Forgot Password</strong>
           <span>We will send a secure reset link if the account exists.</span>
         </div>
-        <button class="icon" value="cancel">×</button>
+        <button class="icon" value="cancel" title="Close" aria-label="Close">×</button>
       </div>
       <div class="form-panel no-shadow">
         <label>Email<input id="forgotEmail" type="email" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="name@example.com"></label>
@@ -157,7 +157,7 @@
           <strong id="feedbackTitle">Report Broken Link</strong>
           <span data-i18n="feedbackSub">This feedback helps maintain the gateway directory.</span>
         </div>
-        <button class="icon" value="cancel">×</button>
+        <button class="icon" value="cancel" title="Close" aria-label="Close">×</button>
       </div>
       <div class="form-panel no-shadow">
         <label>Message<textarea id="feedbackMessage" placeholder="Describe the issue"></textarea></label>
@@ -173,7 +173,7 @@
           <strong>Voice Search</strong>
           <span>Turn the microphone on, speak a service name, and the search box will update automatically.</span>
         </div>
-        <button class="icon" id="closeVoiceSearchDialog" type="button">×</button>
+        <button class="icon" id="closeVoiceSearchDialog" type="button" title="Close" aria-label="Close">×</button>
       </div>
       <div class="form-panel no-shadow">
         <div class="row-actions">
@@ -246,14 +246,14 @@
     <form method="dialog" class="dialog-card compact-dialog">
       <div class="dialog-head">
         <div>
-          <strong id="vaultTitle">Unlock Secure Vault</strong>
-          <span id="vaultSub">Enter your vault PIN to view profile, accounts and documents.</span>
+          <strong id="vaultTitle" data-i18n="vault.unlock">Unlock Secure Vault</strong>
+          <span id="vaultSub" data-i18n="vault.enterLock">Enter your vault PIN to view profile, accounts and documents.</span>
         </div>
-        <button class="icon" value="cancel">×</button>
+        <button class="icon" value="cancel" title="Close" aria-label="Close">×</button>
       </div>
       <div class="form-panel no-shadow">
-        <label>Vault PIN
-          <div class="password-wrap"><input id="vaultPin" type="password" inputmode="numeric" autocomplete="off" autocapitalize="off" spellcheck="false"><button type="button" data-toggle-password="vaultPin">Show</button></div>
+        <label><span data-i18n="vault.pin">Vault PIN</span>
+          <div class="password-wrap"><input id="vaultPin" type="password" inputmode="numeric" autocomplete="off" autocapitalize="off" spellcheck="false"><button type="button" data-toggle-password="vaultPin" data-i18n="password.show">Show</button></div>
         </label>
         <div id="vaultPatternWrap" hidden>
           <label>Connect the dots</label>
@@ -262,7 +262,7 @@
             <button type="button" class="ghost" data-clear-pattern="vault">Clear pattern</button>
           </div>
         </div>
-        <button type="button" class="primary wide" id="unlockVaultButton">Unlock</button>
+        <button type="button" class="primary wide" id="unlockVaultButton" data-i18n="vault.unlockButton">Unlock</button>
       </div>
     </form>
   </dialog>

@@ -103,6 +103,10 @@ const i18n = {
     ,searchingServices: "Finding the relevant government service..."
     ,preparingAnswer: "Preparing your answer..."
     ,aiUnavailable: "The AI service is temporarily unavailable. I can still show the available service information."
+    ,password: { show: "Show", hide: "Hide" }
+    ,vault: { unlock: "Unlock Secure Vault", create: "Create Secure Vault PIN", enterLock: "Enter your lock to view protected modules.", createPin: "Create a PIN to protect your saved details.", pin: "Vault PIN", unlockButton: "Unlock" }
+    ,common: { close: "Close", cancel: "Cancel" }
+    ,modules: { profile: "Profile Wallet", accounts: "Portal Account", documents: "Documents", bookmarks: "Saved Services", recent: "Recently Visited" }
   },
   ta: {
     brand: "தமிழ்நாடு உள்ளாட்சி சேவை நுழைவாயில்",
@@ -144,6 +148,10 @@ const i18n = {
     ,searchingServices: "தொடர்புடைய அரசு சேவை தேடப்படுகிறது..."
     ,preparingAnswer: "உங்கள் பதில் தயாரிக்கப்படுகிறது..."
     ,aiUnavailable: "AI சேவை தற்காலிகமாக கிடைக்கவில்லை. கிடைக்கும் சேவை தகவலைக் காட்ட முடியும்."
+    ,password: { show: "காட்டவும்", hide: "மறைக்கவும்" }
+    ,vault: { unlock: "பாதுகாப்பான சேமிப்பகத்தைத் திறக்கவும்", create: "பாதுகாப்பான சேமிப்பக PIN-ஐ உருவாக்கவும்", enterLock: "பாதுகாக்கப்பட்ட தொகுதிகளைப் பார்க்க உங்கள் பூட்டை உள்ளிடவும்.", createPin: "உங்கள் சேமித்த விவரங்களைப் பாதுகாக்க PIN-ஐ அமைக்கவும்.", pin: "பாதுகாப்பக PIN", unlockButton: "திறக்கவும்" }
+    ,common: { close: "மூடவும்", cancel: "ரத்து செய்" }
+    ,modules: { profile: "சுயவிவரப் பணப்பை", accounts: "போர்டல் கணக்கு", documents: "ஆவணங்கள்", bookmarks: "சேமிக்கப்பட்ட சேவைகள்", recent: "சமீபத்தில் பார்வையிட்டவை" }
   }
 };
 
@@ -193,9 +201,241 @@ Object.assign(visibleTamil, {
   "Full name": "முழுப் பெயர்", "Name in Tamil": "தமிழில் பெயர்", "Date of birth": "பிறந்த தேதி", "Gender": "பாலினம்", "Female": "பெண்", "Male": "ஆண்", "Other": "மற்றவை", "Phone": "தொலைபேசி", "Email": "மின்னஞ்சல்", "District": "மாவட்டம்", "Taluk": "வட்டம்", "Village / Town": "கிராமம் / நகரம்", "Local body": "உள்ளாட்சி அமைப்பு", "Pincode": "அஞ்சல் குறியீடு", "Occupation": "தொழில்", "Annual income": "ஆண்டு வருமானம்", "Save Changes": "மாற்றங்களைச் சேமிக்க", "Cancel": "ரத்து செய்",
   "Official portal name": "அதிகாரப்பூர்வ தளப் பெயர்", "Official URL": "அதிகாரப்பூர்வ URL", "Username / registered mobile / email": "பயனர்பெயர் / பதிவு செய்த கைபேசி / மின்னஞ்சல்", "Password hint only": "கடவுச்சொல் குறிப்பு மட்டும்", "Account status": "கணக்கு நிலை", "Not created": "உருவாக்கப்படவில்லை", "Created": "உருவாக்கப்பட்டது", "OTP required": "OTP தேவை", "Needs update": "புதுப்பிப்பு தேவை",
   "Document type": "ஆவண வகை", "Document number hint": "ஆவண எண் குறிப்பு", "File location note": "கோப்பு இருப்பிடக் குறிப்பு", "Issuing authority": "வழங்கிய அதிகாரம்", "Expiry date": "காலாவதி தேதி", "Upload PDF / image / document": "PDF / படம் / ஆவணத்தைப் பதிவேற்றவும்", "Expiry reminders": "காலாவதி நினைவூட்டல்கள்", "No expiry": "காலாவதி இல்லை", "Not saved": "சேமிக்கப்படவில்லை", "Reference:": "குறிப்பு:", "File:": "கோப்பு:", "File location:": "கோப்பு இருப்பிடம்:", "Authority:": "அதிகாரம்:", "Expiry:": "காலாவதி:",
-  "Forgot Password": "கடவுச்சொல்லை மறந்துவிட்டீர்களா?", "Forgot Password?": "கடவுச்சொல்லை மறந்துவிட்டீர்களா?", "Confirm Password": "கடவுச்சொல்லை உறுதிப்படுத்தவும்", "Register with Google": "Google மூலம் பதிவு செய்", "Login with Google": "Google மூலம் உள்நுழை", "Show": "காட்டு", "Hide": "மறை", "Send Reset Link": "மீட்டமைப்பு இணைப்பை அனுப்பவும்", "Report Broken Link": "பிழையான இணைப்பைப் புகாரளிக்கவும்", "Submit": "சமர்ப்பிக்கவும்", "Message": "செய்தி", "Type": "வகை", "Broken Link": "பிழையான இணைப்பு", "Missing Service": "காணாமல் போன சேவை", "Wrong Details": "தவறான விவரங்கள்",
+  "Forgot Password": "கடவுச்சொல்லை மறந்துவிட்டீர்களா?", "Forgot Password?": "கடவுச்சொல்லை மறந்துவிட்டீர்களா?", "Confirm Password": "கடவுச்சொல்லை உறுதிப்படுத்தவும்", "Register with Google": "Google மூலம் பதிவு செய்", "Login with Google": "Google மூலம் உள்நுழை", "Show": "காட்டவும்", "Hide": "மறைக்கவும்", "Send Reset Link": "மீட்டமைப்பு இணைப்பை அனுப்பவும்", "Report Broken Link": "பிழையான இணைப்பைப் புகாரளிக்கவும்", "Submit": "சமர்ப்பிக்கவும்", "Message": "செய்தி", "Type": "வகை", "Broken Link": "பிழையான இணைப்பு", "Missing Service": "காணாமல் போன சேவை", "Wrong Details": "தவறான விவரங்கள்",
+  "Unlock": "திறக்கவும்", "Vault PIN": "பாதுகாப்பக PIN", "Enter your vault PIN to view profile, accounts and documents.": "சுயவிவரம், கணக்குகள் மற்றும் ஆவணங்களைப் பார்க்க உங்கள் சேமிப்பக PIN-ஐ உள்ளிடவும்.", "Enter your lock to view protected modules.": "பாதுகாக்கப்பட்ட தொகுதிகளைப் பார்க்க உங்கள் பூட்டை உள்ளிடவும்.", "Documents": "ஆவணங்கள்", "Saved Services": "சேமிக்கப்பட்ட சேவைகள்", "Profile Wallet": "சுயவிவரப் பணப்பை", "Portal Account": "போர்டல் கணக்கு", "Recently Visited": "சமீபத்தில் பார்வையிட்டவை",
   "Lock status:": "பூட்டு நிலை:", "No lock": "பூட்டு இல்லை", "PIN saved": "PIN சேமிக்கப்பட்டது", "Pattern saved": "முறை சேமிக்கப்பட்டது", "Protected Modules": "பாதுகாக்கப்படும் தொகுதிகள்", "Lock Actions": "பூட்டு செயல்கள்", "Change your PIN/pattern, or disable the lock completely.": "உங்கள் PIN/முறையை மாற்றவும் அல்லது பூட்டை முழுமையாக முடக்கவும்.", "Change Lock": "பூட்டை மாற்று", "Set PIN": "PIN அமைக்கவும்", "Set Pattern": "முறையை அமைக்கவும்", "Unlock timeout (minutes)": "திறப்பு நேரம் (நிமிடங்கள்)", "Current status:": "தற்போதைய நிலை:", "Saved": "சேமிக்கப்பட்டது",
   "Bookmark": "புக்மார்க்", "Open official login": "அதிகாரப்பூர்வ உள்நுழைவைத் திறக்க", "Use official emergency channels directly. This gateway only displays reference links.": "அதிகாரப்பூர்வ அவசர வழிகளை நேரடியாகப் பயன்படுத்தவும். இந்த நுழைவாயில் குறிப்புத் தகவல்களை மட்டும் காட்டுகிறது.", "Feedback / Broken Link Complaint Box": "கருத்து / பிழையான இணைப்பு புகார் பெட்டி", "My Broken Link Reports": "எனது பிழையான இணைப்பு அறிக்கைகள்", "Open official reference": "அதிகாரப்பூர்வ குறிப்பைத் திறக்க"
+});
+
+Object.assign(visibleTamil, {
+  "Profile Form Assist": "சுயவிவரப் படிவ உதவி",
+  "Copy your saved details and document list while filling the official website.": "அதிகாரப்பூர்வ இணையதளத்தில் படிவத்தை நிரப்பும்போது, நீங்கள் சேமித்த விவரங்களையும் ஆவணப் பட்டியலையும் நகலெடுக்கவும்.",
+  "Copy profile details": "சுயவிவர விவரங்களை நகலெடுக்கவும்",
+  "Copy service + profile checklist": "சேவை + சுயவிவர சரிபார்ப்புப் பட்டியலை நகலெடுக்கவும்",
+  "Share Service": "சேவையைப் பகிரவும்",
+  "Report a broken link": "செயலிழந்த இணைப்பைப் புகாரளிக்கவும்",
+  "Tell the administrator what is wrong with this service link.": "இந்த சேவை இணைப்பில் உள்ள பிரச்சினையை நிர்வாகியிடம் தெரிவிக்கவும்.",
+  "What is wrong?": "என்ன பிரச்சினை?",
+  "Submit Report": "புகாரைச் சமர்ப்பிக்கவும்",
+  "Application link is not opening.": "விண்ணப்ப இணைப்பு திறக்கப்படவில்லை.",
+  "Login to use Profile Vault. This stores only your reusable form-assist details.": "Profile Vault-ஐ பயன்படுத்த உள்நுழையவும். இது மீண்டும் பயன்படுத்தக்கூடிய படிவ உதவி விவரங்களை மட்டுமே சேமிக்கிறது.",
+  "Citizen Profile Vault": "குடிமக்கள் சுயவிவர பாதுகாப்பகம்",
+  "PIN protected": "PIN மூலம் பாதுகாக்கப்பட்டது",
+  "Reusable form details": "மீண்டும் பயன்படுத்தக்கூடிய படிவ விவரங்கள்",
+  "Extra details allowed": "கூடுதல் விவரங்களைச் சேர்க்கலாம்",
+  "Manual official submission": "அதிகாரப்பூர்வமாக கைமுறையாகச் சமர்ப்பித்தல்",
+  "Aadhaar last 4 digits only": "ஆதார் எண்ணின் கடைசி 4 இலக்கங்கள் மட்டும்",
+  "Father / Mother / Guardian name": "தந்தை / தாய் / பாதுகாவலர் பெயர்",
+  "Door number": "கதவு எண்",
+  "Community / category": "சமூகம் / வகை",
+  "Ration card hint": "குடும்ப அட்டை குறிப்பு",
+  "Voter ID hint": "வாக்காளர் அடையாள அட்டை குறிப்பு",
+  "Bank account hint": "வங்கி கணக்கு குறிப்பு",
+  "Extra details you want to save": "நீங்கள் சேமிக்க விரும்பும் கூடுதல் விவரங்கள்",
+  "Notes for yourself": "உங்களுக்கான குறிப்புகள்",
+  "Last updated: Not saved yet": "கடைசியாகப் புதுப்பிக்கப்பட்டது: இன்னும் சேமிக்கப்படவில்லை",
+  "Rural Local Bodies": "ஊரக உள்ளாட்சி அமைப்புகள்",
+  "Urban Local Bodies": "நகர்ப்புற உள்ளாட்சி அமைப்புகள்",
+  "Panchayat Union (Block)": "ஊராட்சி ஒன்றியம் (வட்டாரம்)",
+  "Cantonment where applicable": "பொருந்தும் இடங்களில் கண்டோன்மென்ட்",
+  "Use this only to report gateway directory issues, missing services or broken official links.": "இந்தப் பகுதியை அரசு சேவை அடைவு தொடர்பான சிக்கல்கள், காணாமல் போன சேவைகள் அல்லது செயலிழந்த அதிகாரப்பூர்வ இணைப்புகளைப் புகாரளிக்க மட்டும் பயன்படுத்தவும்.",
+  "Feedback": "கருத்து",
+  "Broken Link": "செயலிழந்த இணைப்பு",
+  "Missing Service": "காணாமல் போன சேவை",
+  "Wrong Details": "தவறான விவரங்கள்",
+  "Related service": "தொடர்புடைய சேவை",
+  "Explain the issue clearly": "பிரச்சினையைத் தெளிவாக விளக்கவும்",
+  "Optional: service name": "விருப்பத்திற்கேற்ப: சேவை பெயர்",
+  "These are your own submitted reports. Other users cannot see them.": "இவை நீங்கள் சமர்ப்பித்த அறிக்கைகள் மட்டுமே. மற்ற பயனர்கள் அவற்றைப் பார்க்க முடியாது.",
+  "No broken-link reports submitted yet.": "செயலிழந்த இணைப்பு அறிக்கைகள் இன்னும் சமர்ப்பிக்கப்படவில்லை.",
+  "Reported URL:": "புகாரளிக்கப்பட்ட URL:",
+  "Submitted:": "சமர்ப்பிக்கப்பட்டது:",
+  "pending": "நிலுவையில்",
+  "resolved": "தீர்க்கப்பட்டது",
+  "rejected": "நிராகரிக்கப்பட்டது",
+  "Manage preferences": "விருப்பங்களை நிர்வகிக்கவும்",
+  "Service updates, broken-link replies, and important alerts.": "சேவைப் புதுப்பிப்புகள், செயலிழந்த இணைப்பு தொடர்பான பதில்கள் மற்றும் முக்கியமான எச்சரிக்கைகள்.",
+  "Service Updates": "சேவைப் புதுப்பிப்புகள்",
+  "Broken-Link Report Updates": "செயலிழந்த இணைப்பு அறிக்கைப் புதுப்பிப்புகள்",
+  "Important Service Alerts": "முக்கியமான சேவை எச்சரிக்கைகள்",
+  "Security and Locks": "பாதுகாப்பு மற்றும் பூட்டுகள்",
+  "Lock status: PIN saved": "பூட்டு நிலை: PIN சேமிக்கப்பட்டது",
+  "Create a PIN or pattern, then choose which pages to protect.": "PIN அல்லது முறையை அமைத்து, பாதுகாக்க வேண்டிய பக்கங்களைத் தேர்ந்தெடுக்கவும்.",
+  "Protected Modules": "பாதுகாக்கப்படும் தொகுதிகள்",
+  "These pages will ask for PIN / pattern after you save settings (only if a lock is already saved).": "அமைப்புகளைச் சேமித்த பிறகு, இந்தப் பக்கங்களைத் திறக்க PIN / முறை கேட்கப்படும் (ஏற்கனவே பூட்டு சேமிக்கப்பட்டிருந்தால் மட்டும்).",
+  "Profile Wallet": "சுயவிவரப் பணப்பை",
+  "Portal Account": "போர்டல் கணக்கு",
+  "Recently Visited": "சமீபத்தில் பார்வையிட்டவை",
+  "Change your PIN/pattern, or disable the lock completely.": "உங்கள் PIN / முறையை மாற்றவும் அல்லது பூட்டை முழுமையாக முடக்கவும்.",
+  "Change Lock": "பூட்டை மாற்றவும்",
+  "Disable Lock": "பூட்டை முடக்கவும்",
+  "Login with Google": "Google மூலம் உள்நுழையவும்",
+  "Register with Google": "Google மூலம் பதிவு செய்யவும்",
+  "Forgot Password": "கடவுச்சொல்லை மறந்துவிட்டீர்களா?",
+  "We will send a secure reset link if the account exists.": "கணக்கு இருந்தால் பாதுகாப்பான மீட்டமைப்பு இணைப்பை அனுப்புவோம்.",
+  "Your name": "உங்கள் பெயர்",
+  "At least 6 characters": "குறைந்தது 6 எழுத்துகள்",
+  "Re-enter password": "கடவுச்சொல்லை மீண்டும் உள்ளிடவும்",
+  "Save": "சேமிக்கவும்",
+  "Close": "மூடவும்",
+  "Back": "பின்னால்",
+  "Loading TN Local Government Services...": "தமிழ்நாடு உள்ளாட்சி சேவைகள் ஏற்றப்படுகின்றன...",
+  "Unable to load services": "சேவைகளை ஏற்ற முடியவில்லை",
+  "Please check your connection and try again.": "உங்கள் இணைய இணைப்பைச் சரிபார்த்து மீண்டும் முயற்சிக்கவும்.",
+  "Retry": "மீண்டும் முயற்சிக்கவும்",
+  "Mic is off.": "மைக்ரோஃபோன் அணைக்கப்பட்டுள்ளது.",
+  "Listening...": "கேட்கிறது...",
+  "Could not hear clearly. Please try again.": "தெளிவாகக் கேட்கவில்லை. மீண்டும் முயற்சிக்கவும்.",
+  "Turn the microphone on, speak a service name, and the search box will update automatically.": "மைக்ரோஃபோனை இயக்கி சேவை பெயரைப் பேசவும்; தேடல் பெட்டி தானாகப் புதுப்பிக்கப்படும்.",
+  "🎤 Mic On": "🎤 மைக் இயக்கு",
+  "🎤 Mic Off": "🎤 மைக் அணை",
+  "Off": "அணை",
+  "Dot 1": "புள்ளி 1", "Dot 2": "புள்ளி 2", "Dot 3": "புள்ளி 3", "Dot 4": "புள்ளி 4", "Dot 5": "புள்ளி 5", "Dot 6": "புள்ளி 6", "Dot 7": "புள்ளி 7", "Dot 8": "புள்ளி 8", "Dot 9": "புள்ளி 9"
+});
+
+Object.assign(visibleTamil, {
+  "Access saved services and secure vault.": "சேமித்த சேவைகள் மற்றும் பாதுகாப்பான சேமிப்பகத்தை அணுகவும்.",
+  "Create one unique account with your email.": "உங்கள் மின்னஞ்சலைப் பயன்படுத்தி ஒரு தனிப்பட்ட கணக்கை உருவாக்கவும்.",
+  "Email / Username": "மின்னஞ்சல் / பயனர்பெயர்",
+  "Password": "கடவுச்சொல்",
+  "Confirm Password": "கடவுச்சொல்லை உறுதிப்படுத்தவும்",
+  "Forgot Password?": "கடவுச்சொல்லை மறந்துவிட்டீர்களா?",
+  "Your name": "உங்கள் பெயர்",
+  "name@example.com": "name@example.com",
+  "Re-enter password": "கடவுச்சொல்லை மீண்டும் உள்ளிடவும்",
+  "Register": "பதிவு செய்",
+  "Signup": "பதிவு செய்",
+  "Login": "உள்நுழை",
+  "Sign in": "உள்நுழை",
+  "Email": "மின்னஞ்சல்",
+  "Name": "பெயர்",
+  "Required field": "இந்தப் புலம் தேவை",
+  "Invalid email": "தவறான மின்னஞ்சல்",
+  "Invalid password": "தவறான கடவுச்சொல்",
+  "Passwords do not match": "கடவுச்சொற்கள் பொருந்தவில்லை",
+  "Password mismatch": "கடவுச்சொற்கள் பொருந்தவில்லை",
+  "Create Secure Vault PIN": "பாதுகாப்பான சேமிப்பக PIN-ஐ உருவாக்கவும்",
+  "Unlock Secure Vault": "பாதுகாப்பான சேமிப்பகத்தைத் திறக்கவும்",
+  "Enter your vault PIN to view or edit secure details.": "பாதுகாப்பான விவரங்களைப் பார்க்க அல்லது திருத்த உங்கள் சேமிப்பக PIN-ஐ உள்ளிடவும்.",
+  "Enter current PIN": "தற்போதைய PIN-ஐ உள்ளிடவும்",
+  "Enter new PIN (min 4 digits)": "புதிய PIN-ஐ உள்ளிடவும் (குறைந்தது 4 இலக்கங்கள்)",
+  "Re-enter new PIN": "புதிய PIN-ஐ மீண்டும் உள்ளிடவும்",
+  "Save PIN": "PIN-ஐச் சேமிக்கவும்",
+  "Save Pattern": "முறையைச் சேமிக்கவும்",
+  "Current credential is required": "தற்போதைய பாதுகாப்பு குறியீடு தேவை",
+  "Incorrect PIN": "தவறான PIN",
+  "Incorrect pattern": "தவறான முறை",
+  "PIN must be at least 4 digits": "PIN குறைந்தது 4 இலக்கங்கள் இருக்க வேண்டும்",
+  "PIN and Confirm PIN do not match": "PIN மற்றும் உறுதிப்படுத்தல் PIN பொருந்தவில்லை",
+  "Pattern must use at least 4 dots": "முறை குறைந்தது 4 புள்ளிகளைப் பயன்படுத்த வேண்டும்",
+  "Pattern and Confirm Pattern do not match": "முறை மற்றும் உறுதிப்படுத்தல் முறை பொருந்தவில்லை",
+  "Security saved": "பாதுகாப்பு சேமிக்கப்பட்டது",
+  "PIN saved": "PIN சேமிக்கப்பட்டது",
+  "Pattern saved": "முறை சேமிக்கப்பட்டது",
+  "Lock disabled": "பூட்டு முடக்கப்பட்டது",
+  "No lock is configured": "எந்தப் பூட்டும் அமைக்கப்படவில்லை",
+  "Set a PIN or Pattern first, then save protected modules.": "முதலில் PIN அல்லது முறையை அமைத்து, பின்னர் பாதுகாக்கப்படும் தொகுதிகளைச் சேமிக்கவும்.",
+  "Settings saved": "அமைப்புகள் சேமிக்கப்பட்டன",
+  "Current credential is required to disable lock": "பூட்டை முடக்க தற்போதைய பாதுகாப்பு குறியீடு தேவை",
+  "Logged in": "உள்நுழைவு வெற்றிகரமாக முடிந்தது",
+  "Logged out": "வெளியேறப்பட்டது",
+  "Registered. You can login now.": "பதிவு முடிந்தது. இப்போது உள்நுழையலாம்.",
+  "Saving...": "சேமிக்கப்படுகிறது...",
+  "Service saved": "சேவை சேமிக்கப்பட்டது",
+  "Service removed": "சேவை நீக்கப்பட்டது",
+  "Service checklist and profile copied": "சேவை சரிபார்ப்புப் பட்டியல் மற்றும் சுயவிவரம் நகலெடுக்கப்பட்டது",
+  "Profile details copied": "சுயவிவர விவரங்கள் நகலெடுக்கப்பட்டன",
+  "Document checklist copied": "ஆவண சரிபார்ப்புப் பட்டியல் நகலெடுக்கப்பட்டது",
+  "Clipboard access was blocked.": "நகலெடுப்பதற்கான அனுமதி மறுக்கப்பட்டது.",
+  "Clipboard access was blocked. Open Profile Vault and copy manually.": "நகலெடுப்பதற்கான அனுமதி மறுக்கப்பட்டது. Profile Vault-ஐத் திறந்து கைமுறையாக நகலெடுக்கவும்.",
+  "Service link copied": "சேவை இணைப்பு நகலெடுக்கப்பட்டது",
+  "Browser notifications are not supported.": "இந்த உலாவியில் அறிவிப்புகள் ஆதரிக்கப்படவில்லை.",
+  "Notification permission was not granted.": "அறிவிப்பு அனுமதி வழங்கப்படவில்லை.",
+  "Voice search is not supported in this browser.": "இந்த உலாவியில் குரல் தேடல் ஆதரிக்கப்படவில்லை.",
+  "Voice input is not supported in this browser.": "இந்த உலாவியில் குரல் உள்ளீடு ஆதரிக்கப்படவில்லை.",
+  "No QR code found.": "QR குறியீடு எதுவும் கிடைக்கவில்லை.",
+  "Document preview": "ஆவண முன்னோட்டம்",
+  "Edit Portal Note": "தளக் குறிப்பைத் திருத்தவும்",
+  "View Portal Note": "தளக் குறிப்பைப் பார்க்கவும்",
+  "Edit and save the saved portal account note.": "சேமித்த தளக் கணக்குக் குறிப்பைத் திருத்தி சேமிக்கவும்.",
+  "Review the saved portal account note.": "சேமித்த தளக் கணக்குக் குறிப்பைப் பார்க்கவும்.",
+  "Edit Document": "ஆவணத்தைத் திருத்தவும்",
+  "View Document": "ஆவணத்தைப் பார்க்கவும்",
+  "Edit and save the document details.": "ஆவண விவரங்களைத் திருத்தி சேமிக்கவும்.",
+  "View the uploaded file and saved details.": "பதிவேற்றிய கோப்பையும் சேமித்த விவரங்களையும் பார்க்கவும்.",
+  "Portal note deleted": "தளக் குறிப்பு நீக்கப்பட்டது",
+  "Document note deleted": "ஆவணக் குறிப்பு நீக்கப்பட்டது",
+  "No data available": "தகவல் எதுவும் கிடைக்கவில்லை",
+  "Service not found.": "சேவை கிடைக்கவில்லை.",
+  "Access denied": "அணுகல் மறுக்கப்பட்டது",
+  "Session expired": "அமர்வு காலாவதியானது",
+  "Please login": "தயவுசெய்து உள்நுழையவும்",
+  "Something went wrong": "ஏதோ தவறு ஏற்பட்டது",
+  "Network error": "பிணையப் பிழை",
+  "Try again": "மீண்டும் முயற்சிக்கவும்"
+});
+
+Object.assign(visibleTamil, {
+  "Signed-in account": "உள்நுழைந்த கணக்கு",
+  "Gateway user": "நுழைவாயில் பயனர்",
+  "Select": "தேர்ந்தெடுக்கவும்",
+  "Do not store full Aadhaar number here": "முழு ஆதார் எண்ணை இங்கே சேமிக்க வேண்டாம்",
+  "Add any extra reusable application detail": "மீண்டும் பயன்படுத்தக்கூடிய கூடுதல் விண்ணப்ப விவரத்தைச் சேர்க்கவும்",
+  "Example: document numbers to remember, not sensitive passwords": "எடுத்துக்காட்டு: நினைவில் வைக்க வேண்டிய ஆவண எண்கள்; பாதுகாப்பான கடவுச்சொற்கள் அல்ல",
+  "Example: account created with mobile number ending 3210": "எடுத்துக்காட்டு: 3210 என முடியும் கைபேசி எண்ணில் உருவாக்கிய கணக்கு",
+  "Never enter the real password": "உண்மையான கடவுச்சொல்லை உள்ளிட வேண்டாம்",
+  "Username:": "பயனர்பெயர்:",
+  "Password hint:": "கடவுச்சொல் குறிப்பு:",
+  "Not saved": "சேமிக்கப்படவில்லை",
+  "No file uploaded": "கோப்பு பதிவேற்றப்படவில்லை",
+  "PDF / image / DOC support": "PDF / படம் / DOC ஆதரவு",
+  "5 MB max file": "அதிகபட்ச கோப்பு அளவு 5 MB",
+  "Manual official upload": "அதிகாரப்பூர்வமாக கைமுறையாகப் பதிவேற்றம்",
+  "Open DigiLocker": "DigiLocker-ஐத் திறக்கவும்",
+  "Your government documents are handled securely through the official DigiLocker service. You will sign in directly on DigiLocker, and this gateway does not store your DigiLocker password or OTP.": "உங்கள் அரசு ஆவணங்கள் அதிகாரப்பூர்வ DigiLocker சேவை மூலம் பாதுகாப்பாகக் கையாளப்படுகின்றன. DigiLocker-ல் நேரடியாக உள்நுழைய வேண்டும்; இந்த நுழைவாயில் உங்கள் DigiLocker கடவுச்சொல் அல்லது OTP-ஐ சேமிக்காது.",
+  "Access your documents through the official DigiLocker website and return here when you are done.": "அதிகாரப்பூர்வ DigiLocker இணையதளம் மூலம் உங்கள் ஆவணங்களை அணுகி முடித்ததும் இங்கே திரும்பவும்.",
+  "Expiry reminders": "காலாவதி நினைவூட்டல்கள்",
+  "Saved document checklist": "சேமித்த ஆவண சரிபார்ப்புப் பட்டியல்",
+  "Save document note": "ஆவணக் குறிப்பைச் சேமிக்கவும்",
+  "Save portal note": "தளக் குறிப்பைச் சேமிக்கவும்",
+  "Login to save official portal account notes. Passwords are not stored.": "அதிகாரப்பூர்வ தளக் கணக்கு குறிப்புகளைச் சேமிக்க உள்நுழையவும். கடவுச்சொற்கள் சேமிக்கப்படாது.",
+  "Login to save document checklist notes.": "ஆவண சரிபார்ப்புப் பட்டியல் குறிப்புகளைச் சேமிக்க உள்நுழையவும்.",
+  "Login to keep a local recently visited list.": "சமீபத்தில் பார்த்த பட்டியலை வைத்திருக்க உள்நுழையவும்.",
+  "No document checklist items saved yet.": "ஆவண சரிபார்ப்புப் பட்டியல் உருப்படிகள் இன்னும் சேமிக்கப்படவில்லை.",
+  "No portal account notes saved yet.": "தளக் கணக்கு குறிப்புகள் இன்னும் சேமிக்கப்படவில்லை.",
+  "No recently visited services yet.": "சமீபத்தில் பார்த்த சேவைகள் இன்னும் இல்லை.",
+  "has reached its expiry date.": "காலாவதி தேதியை அடைந்துள்ளது.",
+  "will expire in": "இன்னும் காலாவதியாகும்",
+  "days.": "நாட்களில்.",
+  "day.": "நாளில்.",
+  "Service": "சேவை",
+  "Not recorded": "பதிவு செய்யப்படவில்லை",
+  "Report updated.": "அறிக்கை புதுப்பிக்கப்பட்டது.",
+  "Select a service first.": "முதலில் ஒரு சேவையைத் தேர்ந்தெடுக்கவும்.",
+  "URL format looks valid.": "URL வடிவம் சரியாக உள்ளது.",
+  "Invalid URL format.": "தவறான URL வடிவம்.",
+  "Unable to load admin dashboard.": "நிர்வாகி டாஷ்போர்டை ஏற்ற முடியவில்லை.",
+  "Unable to load broken-link reports.": "செயலிழந்த இணைப்பு அறிக்கைகளை ஏற்ற முடியவில்லை.",
+  "Unable to save report.": "அறிக்கையைச் சேமிக்க முடியவில்லை.",
+  "Unable to delete service.": "சேவையை நீக்க முடியவில்லை.",
+  "Unable to save changes.": "மாற்றங்களைச் சேமிக்க முடியவில்லை.",
+  "Security & Locks": "பாதுகாப்பு மற்றும் பூட்டுகள்",
+  "Connect the dots": "புள்ளிகளை இணைக்கவும்",
+  "Clear pattern": "முறையை அழிக்கவும்",
+  "New PIN": "புதிய PIN",
+  "Confirm PIN": "PIN-ஐ உறுதிப்படுத்தவும்",
+  "New Pattern": "புதிய முறை",
+  "Confirm Pattern": "முறையை உறுதிப்படுத்தவும்",
+  "Current PIN / Pattern": "தற்போதைய PIN / முறை",
+  "Lock method": "பூட்டு முறை",
+  "No Lock": "பூட்டு இல்லை",
+  "PIN Lock": "PIN பூட்டு",
+  "Pattern Lock": "முறை பூட்டு",
+  "Protected pages": "பாதுகாக்கப்படும் பக்கங்கள்",
+  "Unlock timeout": "திறப்பு நேரம்",
+  "Save Settings": "அமைப்புகளைச் சேமிக்கவும்",
+  "Manage preferences": "விருப்பங்களை நிர்வகிக்கவும்",
+  "Settings saved successfully.": "அமைப்புகள் வெற்றிகரமாகச் சேமிக்கப்பட்டன."
 });
 
 const titleMap = {
@@ -213,9 +453,51 @@ const titleMap = {
 titleMap.settings = ["Settings", "அமைப்புகள்"];
 
 function t(key, variables = {}) {
-  let value = i18n[state.lang][key] || i18n.en[key] || key;
+  const lookup = source => String(key).split(".").reduce((value, part) => value?.[part], source);
+  let value = lookup(i18n[state.lang]);
+  if (!value) {
+    if (state.lang === "ta") {
+      console.warn(`Missing Tamil translation: ${key}`);
+      value = "தகவல்";
+    } else {
+      value = lookup(i18n.en) || key;
+    }
+  }
   Object.entries(variables).forEach(([name, replacement]) => { value = value.replaceAll(`{${name}}`, String(replacement)); });
   return value;
+}
+
+function validateTranslations() {
+  const missingTamil = Object.keys(i18n.en).filter(key => !i18n.ta[key] || !String(i18n.ta[key]).trim());
+  if (missingTamil.length) console.warn("Missing Tamil translation keys:", missingTamil);
+  return missingTamil;
+}
+
+function updatePasswordToggle(button) {
+  if (!button) return;
+  const input = document.getElementById(button.dataset.togglePassword);
+  if (!input) return;
+  const label = t(input.type === "password" ? "password.show" : "password.hide");
+  button.textContent = label;
+  button.title = label;
+  button.setAttribute("aria-label", label);
+}
+
+function applyVaultLanguage() {
+  const dialog = document.getElementById("vaultDialog");
+  if (!dialog) return;
+  const settings = getSettings();
+  if (dialog.open) {
+    const title = document.getElementById("vaultTitle");
+    const sub = document.getElementById("vaultSub");
+    if (title) title.textContent = settings.security?.configured ? t("vault.unlock") : t("vault.create");
+    if (sub) sub.textContent = settings.security?.configured ? t("vault.enterLock") : t("vault.createPin");
+  }
+  const label = dialog.querySelector("label");
+  if (label) label.firstChild.textContent = t("vault.pin");
+  const unlockButton = document.getElementById("unlockVaultButton");
+  if (unlockButton) unlockButton.textContent = t("vault.unlockButton");
+  dialog.querySelectorAll("[data-toggle-password]").forEach(updatePasswordToggle);
 }
 
 function translateRenderedUi() {
@@ -230,6 +512,14 @@ function translateRenderedUi() {
     if (match) return `கடைசியாக புதுப்பிக்கப்பட்டது: ${match[1]}`;
     match = value.match(/^Service information last updated:\s*(.+)$/);
     if (match) return `சேவை தகவல் கடைசியாக புதுப்பிக்கப்பட்டது: ${match[1]}`;
+    match = value.match(/^Lock status:\s*(.+)$/);
+    if (match) return `பூட்டு நிலை: ${translate(match[1])}`;
+    match = value.match(/^Current status:\s*(.+)$/);
+    if (match) return `தற்போதைய நிலை: ${translate(match[1])}`;
+    match = value.match(/^Last updated:\s*(.+)$/);
+    if (match) return `கடைசியாகப் புதுப்பிக்கப்பட்டது: ${translate(match[1])}`;
+    match = value.match(/^Service information last updated:\s*(.+)$/);
+    if (match) return `சேவை தகவல் கடைசியாகப் புதுப்பிக்கப்பட்டது: ${translate(match[1])}`;
     return value;
   };
   const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
@@ -242,8 +532,8 @@ function translateRenderedUi() {
       if (translated !== value) node.nodeValue = node.nodeValue.replace(value, translated);
     }
   });
-  document.querySelectorAll("input[placeholder], textarea[placeholder], [title], [aria-label]").forEach(el => {
-    ["placeholder", "title", "aria-label"].forEach(attr => {
+  document.querySelectorAll("input[placeholder], textarea[placeholder], [title], [aria-label], [alt]").forEach(el => {
+    ["placeholder", "title", "aria-label", "alt"].forEach(attr => {
       if (el.hasAttribute(attr)) {
         const current = el.getAttribute(attr);
         const translated = translate(current);
@@ -252,6 +542,25 @@ function translateRenderedUi() {
     });
   });
 }
+
+function auditVisibleEnglishText() {
+  if (state.lang !== "ta") return [];
+  const ignored = /^(https?:\/\/|www\.|[\w.+-]+@[\w.-]+\.[A-Za-z]{2,}$|\d+[\d\s()+-]*$)/;
+  const found = [];
+  const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+  while (walker.nextNode()) {
+    const node = walker.currentNode;
+    const value = node.nodeValue.trim();
+    if (!value || ignored.test(value) || node.parentElement?.closest("script,style,[hidden],input,textarea")) continue;
+    if (/[A-Za-z]{3,}/.test(value) && !found.includes(value)) found.push(value);
+  }
+  if (found.length) console.warn("Visible English text in Tamil mode:", found);
+  return found;
+}
+
+window.validateTranslations = validateTranslations;
+window.auditVisibleEnglishText = auditVisibleEnglishText;
+validateTranslations();
 
 function esc(value) {
   return String(value ?? "").replace(/[&<>"']/g, ch => ({
@@ -360,6 +669,8 @@ function applyPreferences() {
   });
   document.getElementById("pageTitle").textContent = currentTitle();
   translateRenderedUi();
+  document.querySelectorAll("[data-toggle-password]").forEach(updatePasswordToggle);
+  applyVaultLanguage();
 }
 
 function currentTitle() {
@@ -777,10 +1088,17 @@ function renderVaultSetup() {
 }
 
 function renderVaultLocked(title) {
+  const localizedTitle = state.lang === "ta" ? ({
+    "Profile Vault": "சுயவிவர சேமிப்பு",
+    "Official Portal Accounts": "அதிகாரப்பூர்வ தள கணக்குகள்",
+    "Documents": "ஆவணங்கள்",
+    "Saved Services": "சேமிக்கப்பட்ட சேவைகள்",
+    "Recently Visited": "சமீபத்தில் பார்வையிட்டவை"
+  })[title] || title : title;
   return `<div class="empty vault-locked">
-    <h2>${esc(title)} is locked</h2>
-    <p>Enter your vault PIN to view or edit secure details.</p>
-    <button class="primary" data-unlock-vault>Unlock Secure Vault</button>
+    <h2>${esc(localizedTitle)} ${state.lang === "ta" ? "பூட்டப்பட்டுள்ளது" : "is locked"}</h2>
+    <p>${state.lang === "ta" ? "பாதுகாப்பான விவரங்களைப் பார்க்க அல்லது திருத்த உங்கள் சேமிப்பக பூட்டை உள்ளிடவும்." : "Enter your vault PIN to view or edit secure details."}</p>
+    <button class="primary" data-unlock-vault>${esc(t("vault.unlock"))}</button>
   </div>`;
 }
 
@@ -1089,11 +1407,11 @@ const statusText = !configured
       : "No lock";
 
   const modules = [
-    ["profile", "Profile Wallet"],
-    ["accounts", "Portal Account"],
-    ["documents", "Documents"],
-    ["bookmarks", "Saved Services"],
-    ["recent", "Recently Visited"],
+    ["profile", t("modules.profile")],
+    ["accounts", t("modules.accounts")],
+    ["documents", t("modules.documents")],
+    ["bookmarks", t("modules.bookmarks")],
+    ["recent", t("modules.recent")],
   ];
 
   document.getElementById("settings").innerHTML = `
@@ -1222,6 +1540,7 @@ function openService(serviceId) {
     </form>
   `;
   document.getElementById("serviceDialog").showModal();
+  translateRenderedUi();
 }
 
 function detail(label, value) {
@@ -1274,6 +1593,8 @@ function openAuth(mode = "login") {
   resetAuthForms();
   setAuthMode(mode);
   document.getElementById("authDialog").showModal();
+  translateRenderedUi();
+  document.querySelectorAll('#authDialog [data-toggle-password]').forEach(updatePasswordToggle);
 }
 
 function setAuthMode(mode) {
@@ -1291,11 +1612,15 @@ function openVault() {
   state.vaultPattern = [];
   renderPatternGrid("vaultPatternGrid", "vault");
   document.getElementById("vaultPatternWrap").hidden = state.securityMode !== "pattern";
-  document.getElementById("vaultTitle").textContent = settings.security?.configured ? "Unlock Secure Vault" : "Create Secure Vault PIN";
-  document.getElementById("vaultSub").textContent = settings.security?.configured
-    ? "Enter your lock to view protected modules."
-    : "Create a PIN to protect your saved details.";
+  document.getElementById("vaultTitle").textContent = settings.security?.configured ? t("vault.unlock") : t("vault.create");
+  document.getElementById("vaultSub").textContent = settings.security?.configured ? t("vault.enterLock") : t("vault.createPin");
+  const vaultLabel = document.querySelector('#vaultDialog label');
+  if (vaultLabel) vaultLabel.firstChild.textContent = t("vault.pin");
+  const unlockButton = document.getElementById("unlockVaultButton");
+  if (unlockButton) unlockButton.textContent = t("vault.unlockButton");
   document.getElementById("vaultDialog").showModal();
+  translateRenderedUi();
+  document.querySelectorAll('#vaultDialog [data-toggle-password]').forEach(updatePasswordToggle);
 }
 
 function resetAuthForms() {
@@ -1468,6 +1793,7 @@ function openSetLockDialog(method) {
       return;
     }
     dialog.showModal();
+    translateRenderedUi();
   } catch (err) {
     console.error(err);
     toast("Could not open lock dialog: " + (err && err.message ? err.message : err));
@@ -1682,6 +2008,7 @@ function openFeedback(type, serviceId = "") {
   document.getElementById("feedbackTitle").textContent = type;
   document.getElementById("feedbackMessage").value = "";
   document.getElementById("feedbackDialog").showModal();
+  translateRenderedUi();
 }
 
 function toast(message) {
@@ -1697,6 +2024,7 @@ function startVoiceSearch() {
   document.getElementById("voiceSearchStatus").textContent = "Mic is off.";
   document.getElementById("voiceMicToggle").textContent = "🎤 Mic On";
   dialog.showModal();
+  translateRenderedUi();
 }
 
 function stopVoiceSearch() {
@@ -2195,6 +2523,7 @@ function openPortalAccountModal(account, mode = "view") {
   if (saveBtn) saveBtn.hidden = locked;
   if (openBtn) openBtn.hidden = !account.official_url;
   document.getElementById("portalAccountDialog").showModal();
+  translateRenderedUi();
 }
 
 function openDocumentModal(doc, mode = "view") {
@@ -2245,6 +2574,7 @@ function openDocumentModal(doc, mode = "view") {
     ` : `<div class="empty">No uploaded file is attached to this document note.</div>`;
   }
   document.getElementById("documentDialog").showModal();
+  translateRenderedUi();
 }
 
 function readFileAsDataUrl(file) {
@@ -2339,6 +2669,7 @@ function openSetLockDialog(method) {
       return;
     }
     dialog.showModal();
+    translateRenderedUi();
   } catch (err) {
     console.error(err);
     toast("Could not open lock dialog: " + (err.message || err));
@@ -2369,7 +2700,7 @@ function openSecurityDialog() {
   if (togglePassword) {
     const input = document.getElementById(togglePassword.dataset.togglePassword);
     input.type = input.type === "password" ? "text" : "password";
-    togglePassword.textContent = input.type === "password" ? "Show" : "Hide";
+    updatePasswordToggle(togglePassword);
   }
 
   const patternDot = event.target.closest("[data-pattern-dot]");
@@ -2658,6 +2989,9 @@ document.addEventListener("change", event => {
     state.lang = event.target.checked ? "ta" : "en";
     localStorage.setItem("gateway_lang", state.lang);
     render();
+    const serviceDialog = document.getElementById("serviceDialog");
+    if (serviceDialog?.open && state.activeServiceId) openService(state.activeServiceId);
+    translateRenderedUi();
   }
   if (event.target.id === "qrFile") handleQrFile(event.target.files[0]);
 });

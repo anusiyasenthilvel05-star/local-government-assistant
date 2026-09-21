@@ -22,22 +22,23 @@
 <body>
   <main class="admin-shell">
     <section class="admin-card">
-      <h1>Admin Login</h1>
-      <p>Secure administrator access for the gateway.</p>
+      <div class="row" style="justify-content:flex-end;margin-bottom:12px"><button type="button" class="ghost" id="pageLanguage">தமிழ்</button></div>
+      <h1 id="adminHeading">Admin Login</h1>
+      <p id="adminIntro">Secure administrator access for the gateway.</p>
       <div class="error" id="adminError"></div>
       <form id="adminLoginForm">
-        <label>Email
+        <label id="adminEmailLabel">Email
           <input id="adminEmail" type="email" autocomplete="username">
         </label>
-        <label>Password
+        <label id="adminPasswordLabel">Password
           <div class="row">
             <input id="adminPassword" type="password" autocomplete="current-password">
             <button type="button" class="ghost" id="toggleAdminPassword">Show</button>
           </div>
         </label>
         <div class="actions">
-          <button type="submit" class="primary">Login</button>
-          <a class="ghost secondary-link" href="/">Return to citizen gateway</a>
+          <button type="submit" class="primary" id="adminSubmit">Login</button>
+          <a class="ghost secondary-link" href="/" id="returnGateway">Return to citizen gateway</a>
         </div>
       </form>
     </section>
@@ -46,8 +47,33 @@
     const form = document.getElementById('adminLoginForm');
     const errorBox = document.getElementById('adminError');
     const password = document.getElementById('adminPassword');
+    const languageButton = document.getElementById('pageLanguage');
+    const adminTranslations = {
+      en: {button:'தமிழ்', heading:'Admin Login', intro:'Secure administrator access for the gateway.', email:'Email', password:'Password', show:'Show', hide:'Hide', login:'Login', return:'Return to citizen gateway', invalid:'Invalid credentials.'},
+      ta: {button:'English', heading:'நிர்வாகி உள்நுழைவு', intro:'நுழைவாயிலுக்கான பாதுகாப்பான நிர்வாகி அணுகல்.', email:'மின்னஞ்சல்', password:'கடவுச்சொல்', show:'காட்டவும்', hide:'மறைக்கவும்', login:'உள்நுழை', return:'குடிமக்கள் நுழைவாயிலுக்குத் திரும்பு', invalid:'தவறான உள்நுழைவு விவரங்கள்.'}
+    };
+    function applyPageLanguage() {
+      const lang = localStorage.getItem('gateway_lang') === 'ta' ? 'ta' : 'en';
+      const copy = adminTranslations[lang];
+      document.documentElement.lang = lang;
+      languageButton.textContent = copy.button;
+      document.getElementById('adminHeading').textContent = copy.heading;
+      document.getElementById('adminIntro').textContent = copy.intro;
+      document.getElementById('adminEmailLabel').firstChild.textContent = copy.email;
+      document.getElementById('adminPasswordLabel').firstChild.textContent = copy.password;
+      document.getElementById('adminSubmit').textContent = copy.login;
+      document.getElementById('returnGateway').textContent = copy.return;
+      document.getElementById('toggleAdminPassword').textContent = password.type === 'password' ? copy.show : copy.hide;
+      form.dataset.lang = lang;
+    }
+    languageButton.addEventListener('click', () => {
+      localStorage.setItem('gateway_lang', localStorage.getItem('gateway_lang') === 'ta' ? 'en' : 'ta');
+      applyPageLanguage();
+    });
+    applyPageLanguage();
     document.getElementById('toggleAdminPassword').addEventListener('click', () => {
       password.type = password.type === 'password' ? 'text' : 'password';
+      applyPageLanguage();
     });
     form.addEventListener('submit', async (event) => {
       event.preventDefault();
@@ -63,7 +89,7 @@
       });
       const data = await res.json();
       if (!res.ok) {
-        errorBox.textContent = data.error || 'Invalid credentials.';
+        errorBox.textContent = data.error || adminTranslations[form.dataset.lang || 'en'].invalid;
         return;
       }
       location.href = '/admin';
