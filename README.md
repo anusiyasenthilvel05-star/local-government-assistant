@@ -580,3 +580,25 @@ Required environment variables for production:
 - `SMTP_FROM`
 
 If Google OAuth or SMTP is not configured, the routes remain safe but production sign-in / reset-email delivery requires those provider settings.
+
+## Service Navigation Research
+
+Service navigation guidance is stored on the existing `services` records. The resumable
+research utility checks the stored official destinations in batches and writes reachability
+evidence to `service_navigation_research` only when `--apply` is supplied. It does not mark a
+service verified merely because a homepage responds, and it never replaces existing guidance.
+
+Run a dry check after the database is reachable:
+
+```text
+python research_service_navigation.py --batch-size 20 --delay 1 --report navigation-audit.json
+```
+
+Persist the audit evidence:
+
+```text
+python research_service_navigation.py --apply --batch-size 20 --delay 1 --report navigation-audit.json
+```
+
+The administrator can then review and update service-specific menu paths, English/Tamil
+instructions, direct application URLs, and verification status from the existing service editor.

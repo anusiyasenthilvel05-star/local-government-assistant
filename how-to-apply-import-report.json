@@ -1,0 +1,57 @@
+{
+  "generated_at": "2026-10-20T04:42:25.596176+00:00",
+  "document": "C:\\Users\\lenovo\\Downloads\\government-services-how-to-apply-en-ta.docx",
+  "applied": true,
+  "counts": {
+    "document_entries": 213,
+    "database_services": 213,
+    "exact_matches": 209,
+    "updated": 209,
+    "unmatched": 0,
+    "ambiguous": 4,
+    "missing_english_instructions": 0,
+    "missing_tamil_instructions": 0,
+    "unconfirmed_document_guidance": 69,
+    "link_mismatches": 0
+  },
+  "unmatched": [],
+  "ambiguous": [
+    {
+      "number": 181,
+      "name": "Trade License",
+      "candidates": [
+        "trade-business-trade-license",
+        "applications-trade-license"
+      ],
+      "reason": "Multiple services share the same normalized name."
+    },
+    {
+      "number": 182,
+      "name": "Trade License",
+      "candidates": [
+        "trade-business-trade-license",
+        "applications-trade-license"
+      ],
+      "reason": "Multiple services share the same normalized name."
+    },
+    {
+      "number": 198,
+      "name": "Village Maps",
+      "candidates": [
+        "property-land-village-maps",
+        "public-records-village-maps"
+      ],
+      "reason": "Multiple services share the same normalized name."
+    },
+    {
+      "number": 199,
+      "name": "Village Maps",
+      "candidates": [
+        "property-land-village-maps",
+        "public-records-village-maps"
+      ],
+      "reason": "Multiple services share the same normalized name."
+    }
+  ],
+  "link_mismatches": []
+}

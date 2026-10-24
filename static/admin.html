@@ -266,6 +266,24 @@
           <label>Payment URL<input id="editPaymentUrl" type="url" placeholder="https://"></label>
           <label>Status URL<input id="editStatusUrl" type="url" placeholder="https://"></label>
           <label>Download URL<input id="editDownloadUrl" type="url" placeholder="https://"></label>
+          <label>Direct Service URL<input id="editDirectServiceUrl" type="url" placeholder="https://"></label>
+          <label>Portal Section<input id="editPortalSection" type="text" autocomplete="off"></label>
+          <label>Tamil Portal Section<input id="editPortalSectionTa" type="text" autocomplete="off"></label>
+          <label>Navigation Steps<textarea id="editNavigationSteps" rows="4" placeholder="One verified step per line"></textarea></label>
+          <label>Tamil Navigation Steps<textarea id="editNavigationStepsTa" rows="4" placeholder="ஒரு சரிபார்க்கப்பட்ட படி ஒவ்வொரு வரியிலும்"></textarea></label>
+          <label>Application Instructions<textarea id="editApplicationInstructions" rows="3"></textarea></label>
+          <label>Tamil Application Instructions<textarea id="editApplicationInstructionsTa" rows="3"></textarea></label>
+          <label>Application Tracking Instructions<textarea id="editTrackingInstructions" rows="3"></textarea></label>
+          <label>Tamil Tracking Instructions<textarea id="editTrackingInstructionsTa" rows="3"></textarea></label>
+          <label>Guidance Verification Status
+            <select id="editNavigationVerificationStatus">
+              <option value="needs_verification">Needs verification</option>
+              <option value="partially_verified">Partially verified</option>
+              <option value="verified">Verified</option>
+              <option value="portal_unavailable">Official portal unavailable</option>
+            </select>
+          </label>
+          <label>Last Guidance Verification Date<input id="editNavigationLastVerifiedAt" type="text" placeholder="YYYY-MM-DD"></label>
           <label>Local Body<input id="editLocalBody" type="text" autocomplete="off"></label>
           <label>Local Bodies<textarea id="editLocalBodies" rows="2" placeholder="Comma-separated"></textarea></label>
           <label>Tags<textarea id="editTags" rows="2" placeholder="Comma-separated"></textarea></label>
@@ -326,6 +344,17 @@
     const editPaymentUrl = document.getElementById('editPaymentUrl');
     const editStatusUrl = document.getElementById('editStatusUrl');
     const editDownloadUrl = document.getElementById('editDownloadUrl');
+    const editDirectServiceUrl = document.getElementById('editDirectServiceUrl');
+    const editPortalSection = document.getElementById('editPortalSection');
+    const editPortalSectionTa = document.getElementById('editPortalSectionTa');
+    const editNavigationSteps = document.getElementById('editNavigationSteps');
+    const editNavigationStepsTa = document.getElementById('editNavigationStepsTa');
+    const editApplicationInstructions = document.getElementById('editApplicationInstructions');
+    const editApplicationInstructionsTa = document.getElementById('editApplicationInstructionsTa');
+    const editTrackingInstructions = document.getElementById('editTrackingInstructions');
+    const editTrackingInstructionsTa = document.getElementById('editTrackingInstructionsTa');
+    const editNavigationVerificationStatus = document.getElementById('editNavigationVerificationStatus');
+    const editNavigationLastVerifiedAt = document.getElementById('editNavigationLastVerifiedAt');
     const editLocalBody = document.getElementById('editLocalBody');
     const editLocalBodies = document.getElementById('editLocalBodies');
     const editTags = document.getElementById('editTags');
@@ -359,15 +388,35 @@
       return `<div class="metric"><span>${esc(label)}</span><strong>${esc(value ?? '—')}</strong><span>${esc(note)}</span></div>`;
     }
 
+    function adminTamilMode() {
+      return localStorage.getItem('gateway_lang') === 'ta';
+    }
+
+    function serviceText(service, field, fallback='') {
+      if (adminTamilMode()) {
+        const tamilValue = service?.[`${field}_ta`];
+        if (typeof tamilValue === 'string' && tamilValue.trim()) return tamilValue;
+      }
+      return service?.[field] ?? fallback;
+    }
+
+    function localizedStatus(value) {
+      const status = String(value || '');
+      if (!adminTamilMode()) return status;
+      return ({ active: 'செயலில்', inactive: 'செயலற்றது', information_only: 'தகவலுக்கு மட்டும்',
+        verified: 'சரிபார்க்கப்பட்டது', missing: 'காணவில்லை', unverified: 'சரிபார்க்கப்படவில்லை',
+        pending: 'நிலுவையில்', reviewing: 'மதிப்பாய்வில்', resolved: 'தீர்க்கப்பட்டது', rejected: 'நிராகரிக்கப்பட்டது' })[status] || status;
+    }
+
     function renderServices(list) {
       servicesBody.innerHTML = list.length ? list.map(service => `
         <tr data-service-id="${esc(service.id)}" style="cursor:pointer;">
-          <td><strong>${esc(service.name)}</strong><div class="muted">${esc(service.id)}</div></td>
-          <td>${esc(service.category)}</td>
-          <td>${esc(service.department || '')}</td>
+          <td><strong>${esc(serviceText(service, 'name'))}</strong><div class="muted">${esc(service.id)}</div></td>
+          <td>${esc(serviceText(service, 'category'))}</td>
+          <td>${esc(serviceText(service, 'department'))}</td>
           <td>${service.official_website ? `<a href="${esc(service.official_website)}" target="_blank" rel="noopener">Open</a>` : '<span class="muted">—</span>'}</td>
-          <td><span class="pill">${esc(service.status || 'active')}</span></td>
-          <td><span class="pill">${esc(service.verification_status || (service.application_url ? 'verified' : 'missing'))}</span></td>
+          <td><span class="pill">${esc(localizedStatus(service.status || 'active'))}</span></td>
+          <td><span class="pill">${esc(localizedStatus(service.verification_status || (service.application_url ? 'verified' : 'missing')))}</span></td>
           <td class="muted">${esc(service.updated_at || '')}</td>
           <td class="row-actions">
             <button class="ghost" data-service-view="${esc(service.id)}" type="button">View</button>
@@ -376,6 +425,7 @@
           </td>
         </tr>
       `).join('') : '<tr><td colspan="8" class="muted">No matching services.</td></tr>';
+      applyAdminLanguage();
     }
 
     function renderServiceMetrics(list) {
@@ -391,6 +441,7 @@
         metric('Unverified Links', unverified),
         metric('Information Only Services', infoOnly)
       ].join('');
+      applyAdminLanguage();
     }
 
     function renderBroken(list) {
@@ -406,6 +457,7 @@
           <td class="muted">${esc(report.created_at || '')}</td>
         </tr>
       `).join('') : '<tr><td colspan="7" class="muted">No broken-link reports yet.</td></tr>';
+      applyAdminLanguage();
     }
 
     function renderFeedback(list) {
@@ -419,12 +471,14 @@
           <td class="muted">${esc(item.created_at || '')}</td>
         </tr>
       `).join('') : '<tr><td colspan="6" class="muted">No feedback yet.</td></tr>';
+      applyAdminLanguage();
     }
 
     function renderRatings(data) {
       if (!data.available) {
         document.getElementById('ratingsNote').textContent = 'Ratings are not stored in the current database yet.';
         ratingsBody.innerHTML = '<tr><td colspan="5" class="muted">No dedicated ratings table is available yet.</td></tr>';
+        applyAdminLanguage();
         return;
       }
       document.getElementById('ratingsNote').textContent = '';
@@ -437,6 +491,7 @@
           <td>${esc(item.note || '')}</td>
         </tr>
       `).join('') : '<tr><td colspan="5" class="muted">No ratings recorded yet.</td></tr>';
+      applyAdminLanguage();
     }
 
     function renderHistory(list) {
@@ -450,6 +505,7 @@
           <td class="muted">${esc(item.reason || '')}</td>
         </tr>
       `).join('') : '<tr><td colspan="6" class="muted">No link changes recorded yet.</td></tr>';
+      applyAdminLanguage();
     }
 
     function filterServices() {
@@ -468,14 +524,14 @@
     function openService(serviceId) {
       selectedService = allServices.find(s => s.id === serviceId);
       if (!selectedService) return;
-      serviceDialogTitle.textContent = selectedService.name;
-      serviceDialogSub.textContent = `${selectedService.category} • ${selectedService.id}`;
+      serviceDialogTitle.textContent = serviceText(selectedService, 'name');
+      serviceDialogSub.textContent = `${serviceText(selectedService, 'category')} • ${selectedService.id}`;
       serviceDetailGrid.innerHTML = `
-        <div class="detail-box"><span>Service Name</span><strong>${esc(selectedService.name)}</strong></div>
-        <div class="detail-box"><span>Category</span><strong>${esc(selectedService.category)}</strong></div>
-        <div class="detail-box"><span>Department</span><strong>${esc(selectedService.department || '—')}</strong></div>
-        <div class="detail-box"><span>Description</span><strong>${esc(selectedService.description || '—')}</strong></div>
-        <div class="detail-box"><span>Status</span><strong>${esc(selectedService.status || 'active')}</strong></div>
+        <div class="detail-box"><span>Service Name</span><strong>${esc(serviceText(selectedService, 'name', '—'))}</strong></div>
+        <div class="detail-box"><span>Category</span><strong>${esc(serviceText(selectedService, 'category', '—'))}</strong></div>
+        <div class="detail-box"><span>Department</span><strong>${esc(serviceText(selectedService, 'department', '—'))}</strong></div>
+        <div class="detail-box"><span>Description</span><strong>${esc(serviceText(selectedService, 'description', '—'))}</strong></div>
+        <div class="detail-box"><span>Status</span><strong>${esc(localizedStatus(selectedService.status || 'active'))}</strong></div>
         <div class="detail-box"><span>Last Updated</span><strong>${esc(selectedService.updated_at || '—')}</strong></div>
       `;
       editName.value = selectedService.name || '';
@@ -493,6 +549,17 @@
       editPaymentUrl.value = selectedService.payment_url || '';
       editStatusUrl.value = selectedService.status_url || '';
       editDownloadUrl.value = selectedService.download_url || '';
+      editDirectServiceUrl.value = selectedService.direct_service_url || '';
+      editPortalSection.value = selectedService.portal_section || '';
+      editPortalSectionTa.value = selectedService.portal_section_ta || '';
+      editNavigationSteps.value = selectedService.navigation_steps || '';
+      editNavigationStepsTa.value = selectedService.navigation_steps_ta || '';
+      editApplicationInstructions.value = selectedService.application_instructions || '';
+      editApplicationInstructionsTa.value = selectedService.application_instructions_ta || '';
+      editTrackingInstructions.value = selectedService.application_tracking_instructions || '';
+      editTrackingInstructionsTa.value = selectedService.application_tracking_instructions_ta || '';
+      editNavigationVerificationStatus.value = selectedService.navigation_verification_status || 'needs_verification';
+      editNavigationLastVerifiedAt.value = selectedService.navigation_last_verified_at || '';
       editLocalBody.value = selectedService.local_body || '';
       editLocalBodies.value = (selectedService.local_bodies || []).join(', ');
       editTags.value = (selectedService.tags || []).join(', ');
@@ -501,6 +568,7 @@
       editReason.value = '';
       serviceDialogMsg.textContent = '';
       serviceDialog.showModal();
+      applyAdminLanguage();
     }
 
     function openNewService() {
@@ -508,12 +576,14 @@
       serviceDialogTitle.textContent = 'Add Service';
       serviceDialogSub.textContent = 'Create a new database-backed service record.';
       serviceDetailGrid.innerHTML = '';
-      [editName, editCategory, editDepartment, editDescription, editEligibility, editDocuments, editApplicationSteps, editProcessingTime, editFee, editOfficialWebsite, editApplicationUrl, editPaymentUrl, editStatusUrl, editDownloadUrl, editLocalBody, editLocalBodies, editTags, editReason].forEach(el => el.value = '');
+      [editName, editCategory, editDepartment, editDescription, editEligibility, editDocuments, editApplicationSteps, editProcessingTime, editFee, editOfficialWebsite, editApplicationUrl, editPaymentUrl, editStatusUrl, editDownloadUrl, editDirectServiceUrl, editPortalSection, editPortalSectionTa, editNavigationSteps, editNavigationStepsTa, editApplicationInstructions, editApplicationInstructionsTa, editTrackingInstructions, editTrackingInstructionsTa, editNavigationLastVerifiedAt, editLocalBody, editLocalBodies, editTags, editReason].forEach(el => el.value = '');
+      editNavigationVerificationStatus.value = 'needs_verification';
       editStatus.value = 'active';
       editOnlineAvailable.checked = true;
       editGatewayOnly.checked = false;
       serviceDialogMsg.textContent = '';
       serviceDialog.showModal();
+      applyAdminLanguage();
     }
 
     function servicePayload() {
@@ -532,6 +602,17 @@
         payment_url: editPaymentUrl.value.trim(),
         status_url: editStatusUrl.value.trim(),
         download_url: editDownloadUrl.value.trim(),
+        direct_service_url: editDirectServiceUrl.value.trim(),
+        portal_section: editPortalSection.value.trim(),
+        portal_section_ta: editPortalSectionTa.value.trim(),
+        navigation_steps: editNavigationSteps.value.trim(),
+        navigation_steps_ta: editNavigationStepsTa.value.trim(),
+        application_instructions: editApplicationInstructions.value.trim(),
+        application_instructions_ta: editApplicationInstructionsTa.value.trim(),
+        application_tracking_instructions: editTrackingInstructions.value.trim(),
+        application_tracking_instructions_ta: editTrackingInstructionsTa.value.trim(),
+        navigation_verification_status: editNavigationVerificationStatus.value.trim(),
+        navigation_last_verified_at: editNavigationLastVerifiedAt.value.trim(),
         local_body: editLocalBody.value.trim(),
         local_bodies: editLocalBodies.value.split(',').map(v => v.trim()).filter(Boolean),
         tags: editTags.value.split(',').map(v => v.trim()).filter(Boolean),
@@ -560,6 +641,7 @@
       brokenAdminNote.value = selectedReport.admin_note || '';
       brokenDialogMsg.textContent = '';
       brokenDialog.showModal();
+      applyAdminLanguage();
     }
 
     async function load() {
@@ -575,13 +657,15 @@
           metric('Total Feedback', dashboard.feedback),
           metric('Total Ratings', dashboard.ratings_available ? dashboard.ratings : 'Not available')
         ].join('');
+        applyAdminLanguage();
 
       const services = await api('/api/admin/services');
       allServices = services.items || [];
       renderServiceMetrics(allServices);
       renderServices(allServices);
       const categories = [...new Set(allServices.map(s => s.category))].sort();
-      serviceCategory.innerHTML = '<option value="">All categories</option>' + categories.map(c => `<option value="${esc(c)}">${esc(c)}</option>`).join('');
+      serviceCategory.innerHTML = '<option value="">All categories</option>' + categories.map(c => `<option value="${esc(c)}">${esc(translateAdminValue(c, adminTamilMode()))}</option>`).join('');
+      applyAdminLanguage();
 
         const broken = await api('/api/admin/broken-links');
         renderBroken(broken.items || []);
@@ -595,7 +679,7 @@
         const history = await api('/api/admin/link-history');
         renderHistory(history.items || []);
       } catch (err) {
-        errorBox.textContent = err.message || 'Unable to load admin dashboard.';
+        setAdminMessage(errorBox, err.message || 'Unable to load admin dashboard.');
         if (/Unauthorized/i.test(err.message || '')) location.href = '/admin/login';
       }
     }
@@ -621,12 +705,12 @@
       const del = event.target.closest('[data-service-delete]');
       if (del) {
         const service = allServices.find(item => String(item.id) === String(del.dataset.serviceDelete));
-        if (service && confirm(`Are you sure you want to permanently delete this service?\n\n${service.name}\n${service.category}`)) {
+        if (service && confirmDeleteService(service)) {
           fetch(`/api/admin/services/${encodeURIComponent(service.id)}`, { method: 'DELETE', credentials: 'same-origin' })
             .then(async res => {
               const data = await res.json();
               if (!res.ok) throw new Error(data.error || 'Unable to delete service.');
-              serviceDialogMsg.textContent = 'Service deleted successfully.';
+              setAdminMessage(serviceDialogMsg, 'Service deleted successfully.');
               return api('/api/admin/services');
             })
             .then(services => {
@@ -645,8 +729,9 @@
                 metric('Total Feedback', dashboard.feedback),
                 metric('Total Ratings', dashboard.ratings_available ? dashboard.ratings : 'Not available')
               ].join('');
+              applyAdminLanguage();
             })
-            .catch(err => { serviceDialogMsg.textContent = err.message || 'Unable to delete service.'; });
+            .catch(err => { setAdminMessage(serviceDialogMsg, err.message || 'Unable to delete service.'); });
         }
         return;
       }
@@ -664,10 +749,10 @@
     document.getElementById('addServiceButton').addEventListener('click', () => openNewService());
     document.getElementById('saveServiceButton').addEventListener('click', async () => {
       const payload = servicePayload();
-      if (!payload.name) { serviceDialogMsg.textContent = 'Service name is required.'; return; }
-      if (!payload.category) { serviceDialogMsg.textContent = 'Category is required.'; return; }
-      if (!payload.description) { serviceDialogMsg.textContent = 'Description is required.'; return; }
-      if (!payload.department) { serviceDialogMsg.textContent = 'Processing department is required.'; return; }
+      if (!payload.name) { setAdminMessage(serviceDialogMsg, 'Service name is required.'); return; }
+      if (!payload.category) { setAdminMessage(serviceDialogMsg, 'Category is required.'); return; }
+      if (!payload.description) { setAdminMessage(serviceDialogMsg, 'Description is required.'); return; }
+      if (!payload.department) { setAdminMessage(serviceDialogMsg, 'Processing department is required.'); return; }
       try {
         const method = selectedService ? 'PUT' : 'POST';
         const endpoint = selectedService ? `/api/admin/services/${encodeURIComponent(selectedService.id)}` : '/api/admin/services';
@@ -682,7 +767,7 @@
         });
         const data = await res.json();
         if (!res.ok) throw new Error(data.error || 'Unable to save changes.');
-        serviceDialogMsg.textContent = selectedService ? 'Service updated successfully.' : 'Service created successfully.';
+        setAdminMessage(serviceDialogMsg, selectedService ? 'Service updated successfully.' : 'Service created successfully.');
         const services = await api('/api/admin/services');
         allServices = services.items || [];
         renderServices(allServices);
@@ -698,19 +783,20 @@
           metric('Total Feedback', dashboard.feedback),
           metric('Total Ratings', dashboard.ratings_available ? dashboard.ratings : 'Not available')
         ].join('');
+        applyAdminLanguage();
         if (!selectedService) {
           selectedService = data.service || null;
         }
       } catch (err) {
-        serviceDialogMsg.textContent = err.message || 'Unable to save changes.';
+        setAdminMessage(serviceDialogMsg, err.message || 'Unable to save changes.');
       }
     });
     document.getElementById('deleteServiceButton').addEventListener('click', async () => {
       if (!selectedService) {
-        serviceDialogMsg.textContent = 'Select a service first.';
+        setAdminMessage(serviceDialogMsg, 'Select a service first.');
         return;
       }
-      if (!confirm(`Are you sure you want to permanently delete this service?\n\n${selectedService.name}\n${selectedService.category}`)) return;
+      if (!confirmDeleteService(selectedService)) return;
       try {
         const res = await fetch(`/api/admin/services/${encodeURIComponent(selectedService.id)}`, {
           method: 'DELETE',
@@ -718,7 +804,7 @@
         });
         const data = await res.json();
         if (!res.ok) throw new Error(data.error || 'Unable to delete service.');
-        serviceDialogMsg.textContent = 'Service deleted successfully.';
+        setAdminMessage(serviceDialogMsg, 'Service deleted successfully.');
         serviceDialog.close();
         const services = await api('/api/admin/services');
         allServices = services.items || [];
@@ -733,8 +819,9 @@
           metric('Total Feedback', dashboard.feedback),
           metric('Total Ratings', dashboard.ratings_available ? dashboard.ratings : 'Not available')
         ].join('');
+        applyAdminLanguage();
       } catch (err) {
-        serviceDialogMsg.textContent = err.message || 'Unable to delete service.';
+        setAdminMessage(serviceDialogMsg, err.message || 'Unable to delete service.');
       }
     });
     document.getElementById('saveBrokenButton').addEventListener('click', async () => {
@@ -751,7 +838,7 @@
         });
         const data = await res.json();
         if (!res.ok) throw new Error(data.error || 'Unable to save report.');
-        brokenDialogMsg.textContent = 'Report updated.';
+        setAdminMessage(brokenDialogMsg, 'Report updated.');
         const broken = await api('/api/admin/broken-links');
         renderBroken(broken.items || []);
         const dashboard = await api('/api/admin/dashboard');
@@ -763,8 +850,9 @@
           metric('Total Feedback', dashboard.feedback),
           metric('Total Ratings', dashboard.ratings_available ? dashboard.ratings : 'Not available')
         ].join('');
+        applyAdminLanguage();
       } catch (err) {
-        brokenDialogMsg.textContent = err.message || 'Unable to save report.';
+        setAdminMessage(brokenDialogMsg, err.message || 'Unable to save report.');
       }
     });
     document.getElementById('openServiceFromBroken').addEventListener('click', () => {
@@ -780,9 +868,9 @@
       try {
         const url = new URL(value);
         if (!['http:', 'https:'].includes(url.protocol)) throw new Error('Only http and https URLs are allowed.');
-        serviceDialogMsg.textContent = 'URL format looks valid.';
+        setAdminMessage(serviceDialogMsg, 'URL format looks valid.');
       } catch {
-        serviceDialogMsg.textContent = 'Invalid URL format.';
+        setAdminMessage(serviceDialogMsg, 'Invalid URL format.');
       }
     });
     serviceSearch.addEventListener('input', filterServices);
@@ -794,7 +882,7 @@
         const data = await api('/api/admin/broken-links' + (brokenStatus.value ? `?status=${encodeURIComponent(brokenStatus.value)}` : ''));
         renderBroken(data.items || []);
       } catch (err) {
-        errorBox.textContent = err.message || 'Unable to load broken-link reports.';
+        setAdminMessage(errorBox, err.message || 'Unable to load broken-link reports.');
       }
     });
     document.getElementById('logoutButton').addEventListener('click', async () => {
@@ -802,13 +890,35 @@
       location.href = '/admin/login';
     });
     const adminTamil = {
-      'Admin Dashboard':'நிர்வாக டாஷ்போர்டு','Loading admin session...':'நிர்வாக அமர்வு ஏற்றப்படுகிறது...','Citizen Site':'குடிமக்கள் தளம்','Logout':'வெளியேறு',
-      'Overview':'மேலோட்டம்','Services':'சேவைகள்','Broken Link Reports':'பிழையான இணைப்பு அறிக்கைகள்','Feedback':'கருத்து','Ratings':'மதிப்பீடுகள்','Link History':'இணைப்பு வரலாறு',
-      'Search services':'சேவைகளைத் தேடவும்','Add Service':'சேவையைச் சேர்க்கவும்','Edit Service':'சேவையைத் திருத்தவும்','Delete Service':'சேவையை நீக்கவும்','View':'பார்க்க','Edit':'திருத்து','Delete':'நீக்கு','Save':'சேமிக்க','Cancel':'ரத்து செய்',
-      'Service Name':'சேவை பெயர்','Tamil Service Name':'தமிழ் சேவை பெயர்','Description':'விளக்கம்','Tamil Description':'தமிழ் விளக்கம்','Category':'வகை','Department':'துறை','Official Website':'அதிகாரப்பூர்வ இணையதளம்','Application URL':'விண்ணப்ப URL','Eligibility':'தகுதி','Required Documents':'தேவையான ஆவணங்கள்','Fee':'கட்டணம்','Processing Time':'செயலாக்க நேரம்','Status':'நிலை','Active':'செயலில்','Inactive':'செயலற்றது',
-      'Save Service':'சேவையைச் சேமிக்கவும்','Update Service':'சேவையைப் புதுப்பிக்கவும்','Delete Confirmation':'நீக்குவதை உறுதிப்படுத்தவும்','User Management':'பயனர் மேலாண்மை','Reports':'அறிக்கைகள்','Feedback Management':'கருத்து மேலாண்மை','Link Reports':'இணைப்பு அறிக்கைகள்','Optional resolution note':'விருப்பத் தீர்வு குறிப்பு'
+      'Admin Dashboard':'நிர்வாக டாஷ்போர்டு','Loading admin session...':'நிர்வாக அமர்வு ஏற்றப்படுகிறது...','Loading ratings...':'மதிப்பீடுகள் ஏற்றப்படுகின்றன...','Citizen Site':'குடிமக்கள் தளம்','Logout':'வெளியேறு',
+      'Overview':'மேலோட்டம்','Services':'சேவைகள்','Broken Link Reports':'செயலிழந்த இணைப்பு அறிக்கைகள்','Feedback':'கருத்து','Ratings':'மதிப்பீடுகள்','Link History':'இணைப்பு வரலாறு',
+      'Search':'தேடல்','Filter':'வடிகட்டு','Search services':'சேவைகளைத் தேடவும்','Filter Services':'சேவைகளை வடிகட்டவும்','+ Add Service':'+ சேவையைச் சேர்க்கவும்','Add Service':'சேவையைச் சேர்க்கவும்','Add New Service':'புதிய சேவையைச் சேர்க்கவும்','Edit Service':'சேவையைத் திருத்தவும்','Delete Service':'சேவையை நீக்கவும்','View Service':'சேவையைப் பார்க்கவும்','View Details':'விவரங்களைப் பார்க்கவும்','View':'பார்க்கவும்','Edit':'திருத்தவும்','Delete':'நீக்கவும்','Save':'சேமிக்கவும்','Save Service':'சேவையைச் சேமிக்கவும்','Save Changes':'மாற்றங்களைச் சேமிக்கவும்','Update':'புதுப்பிக்கவும்','Update Service':'சேவையைப் புதுப்பிக்கவும்','Cancel':'ரத்து செய்','Close':'மூடவும்','Confirm':'உறுதிப்படுத்தவும்','Yes':'ஆம்','No':'இல்லை','Back':'பின்னால்','Next':'அடுத்து','Previous':'முந்தையது','Loading':'ஏற்றப்படுகிறது','No results':'முடிவுகள் இல்லை','No matching services.':'பொருந்தும் சேவைகள் இல்லை.','No reports found.':'அறிக்கைகள் எதுவும் இல்லை.','No feedback found.':'கருத்துகள் எதுவும் இல்லை.','No link history found.':'இணைப்பு வரலாறு எதுவும் இல்லை.','No broken-link reports yet.':'செயலிழந்த இணைப்பு அறிக்கைகள் இன்னும் இல்லை.','No feedback yet.':'கருத்துகள் இன்னும் இல்லை.','No ratings recorded yet.':'மதிப்பீடுகள் இன்னும் பதிவு செய்யப்படவில்லை.','No link changes recorded yet.':'இணைப்பு மாற்றங்கள் இன்னும் பதிவு செய்யப்படவில்லை.','Anonymous':'பெயரில்லாதவர்',
+      'Service':'சேவை','Service Name':'சேவை பெயர்','Tamil Service Name':'தமிழ் சேவை பெயர்','Description':'விளக்கம்','Tamil Description':'தமிழ் விளக்கம்','Category':'வகை','All categories':'அனைத்து வகைகளும்','All statuses':'அனைத்து நிலைகளும்','Department':'துறை','Processing Department':'செயலாக்கத் துறை','Official Website':'அதிகாரப்பூர்வ இணையதளம்','Application URL':'விண்ணப்ப URL','Payment URL':'கட்டண URL','Status URL':'நிலை URL','Download URL':'பதிவிறக்க URL','Direct Service URL':'நேரடி சேவை URL','Portal Section':'தளப் பிரிவு','Tamil Portal Section':'தமிழ் தளப் பிரிவு','Navigation Steps':'வழிசெலுத்தல் படிகள்','Tamil Navigation Steps':'தமிழ் வழிசெலுத்தல் படிகள்','Application Instructions':'விண்ணப்ப வழிமுறைகள்','Tamil Application Instructions':'தமிழ் விண்ணப்ப வழிமுறைகள்','Application Tracking Instructions':'விண்ணப்பக் கண்காணிப்பு வழிமுறைகள்','Tamil Tracking Instructions':'தமிழ் கண்காணிப்பு வழிமுறைகள்','Guidance Verification Status':'வழிகாட்டி சரிபார்ப்பு நிலை','Last Guidance Verification Date':'கடைசி வழிகாட்டி சரிபார்ப்பு தேதி','Needs verification':'சரிபார்ப்பு தேவை','Partially verified':'ஓரளவு சரிபார்க்கப்பட்டது','Official portal unavailable':'அதிகாரப்பூர்வ தளம் கிடைக்கவில்லை','Eligibility':'தகுதி','Required Documents':'தேவையான ஆவணங்கள்','Application Steps':'விண்ணப்பிக்கும் படிகள்','Fee':'கட்டணம்','Processing Time':'செயலாக்க நேரம்','Local Body':'உள்ளாட்சி அமைப்பு','Local Bodies':'உள்ளாட்சி அமைப்புகள்','Tags':'குறிச்சொற்கள்','Status':'நிலை','Online Available':'இணையவழியில் கிடைக்கும்','Gateway Only':'நுழைவாயில் மட்டும்','Created At':'உருவாக்கப்பட்ட நேரம்','Updated At':'புதுப்பிக்கப்பட்ட நேரம்','Active':'செயலில்','Inactive':'செயலற்றது','Online':'இணையவழி','Offline':'நேரில்','Information Only':'தகவலுக்கு மட்டும்','Verification':'சரிபார்ப்பு','Verified':'சரிபார்க்கப்பட்டது','Missing':'காணவில்லை','Unverified':'சரிபார்க்கப்படவில்லை','Updated':'புதுப்பிக்கப்பட்டது','Open':'திறக்கவும்','All':'அனைத்தும்',
+      'Total Services':'மொத்த சேவைகள்','Total Categories':'மொத்த வகைகள்','Verified Links':'சரிபார்க்கப்பட்ட இணைப்புகள்','Missing Application Links':'காணாமல் போன விண்ணப்ப இணைப்புகள்','Unverified Links':'சரிபார்க்கப்படாத இணைப்புகள்','Information Only Services':'தகவலுக்கு மட்டும் உள்ள சேவைகள்','Pending Broken-Link Reports':'நிலுவையிலுள்ள செயலிழந்த இணைப்பு அறிக்கைகள்','Resolved Broken-Link Reports':'தீர்க்கப்பட்ட செயலிழந்த இணைப்பு அறிக்கைகள்','Total Feedback':'மொத்த கருத்துகள்','Total Ratings':'மொத்த மதிப்பீடுகள்','Not available':'கிடைக்கவில்லை','Not recorded':'பதிவு செய்யப்படவில்லை',
+      'Actions':'செயல்கள்','Verification':'சரிபார்ப்பு','Updated':'புதுப்பிக்கப்பட்டது','Created':'உருவாக்கப்பட்டது','Type':'வகை','Feedback ID':'கருத்து ID','Report ID':'அறிக்கை ID','Reported URL':'புகாரளிக்கப்பட்ட URL','Message':'செய்தி','User':'பயனர்','Date':'தேதி','Rating ID':'மதிப்பீடு ID','Rating':'மதிப்பீடு','Note':'குறிப்பு','Old URL':'பழைய URL','New URL':'புதிய URL','Changed By':'மாற்றியவர்','Changed At':'மாற்றிய நேரம்','Reason':'காரணம்','Report Date':'அறிக்கை தேதி','Last Updated':'கடைசியாகப் புதுப்பிக்கப்பட்டது','User Message':'பயனர் செய்தி','Current Application URL':'தற்போதைய விண்ணப்ப URL','No application URL':'விண்ணப்ப URL இல்லை','Admin note':'நிர்வாகி குறிப்பு',
+      'Broken Link Report':'செயலிழந்த இணைப்பு அறிக்கை','Status':'நிலை','Pending':'நிலுவையில்','Reviewing':'மதிப்பாய்வில்','Resolved':'தீர்க்கப்பட்டது','Rejected':'நிராகரிக்கப்பட்டது','Save Status':'நிலையைச் சேமிக்கவும்','Open Service':'சேவையைத் திறக்கவும்','Optional resolution note':'விருப்பத் தீர்வு குறிப்பு','Save Report':'அறிக்கையைச் சேமிக்கவும்','Report updated.':'அறிக்கை புதுப்பிக்கப்பட்டது.','Unable to load service data.':'சேவைத் தரவை ஏற்ற முடியவில்லை.','Request failed':'கோரிக்கை தோல்வியடைந்தது','Unauthorized':'அனுமதி இல்லை','Forbidden':'தடைசெய்யப்பட்டது','Service not found.':'சேவை கிடைக்கவில்லை.','Database error. Please try again.':'தரவுத்தளப் பிழை. மீண்டும் முயற்சிக்கவும்.',
+      'Delete Confirmation':'நீக்குவதை உறுதிப்படுத்தவும்','Are you sure you want to permanently delete this service?':'இந்த சேவையை நிரந்தரமாக நீக்க வேண்டுமா?','Service name is required.':'சேவை பெயர் தேவை.','Category is required.':'வகை தேவை.','Description is required.':'விளக்கம் தேவை.','Processing department is required.':'செயலாக்கத் துறை தேவை.','Service created successfully.':'சேவை வெற்றிகரமாக உருவாக்கப்பட்டது.','Service updated successfully.':'சேவை வெற்றிகரமாகப் புதுப்பிக்கப்பட்டது.','Service deleted successfully.':'சேவை வெற்றிகரமாக நீக்கப்பட்டது.','URL format looks valid.':'URL வடிவம் சரியாக உள்ளது.','Invalid URL format.':'தவறான URL வடிவம்.','Only http and https URLs are allowed.':'http மற்றும் https URL-கள் மட்டும் அனுமதிக்கப்படுகின்றன.','Select a service first.':'முதலில் ஒரு சேவையைத் தேர்ந்தெடுக்கவும்.','Create a new database-backed service record.':'தரவுத்தளத்தில் சேமிக்கப்படும் புதிய சேவை பதிவை உருவாக்கவும்.','Unable to load admin dashboard.':'நிர்வாக டாஷ்போர்டை ஏற்ற முடியவில்லை.','Unable to load broken-link reports.':'செயலிழந்த இணைப்பு அறிக்கைகளை ஏற்ற முடியவில்லை.','Unable to save report.':'அறிக்கையைச் சேமிக்க முடியவில்லை.','Unable to delete service.':'சேவையை நீக்க முடியவில்லை.','Unable to save changes.':'மாற்றங்களைச் சேமிக்க முடியவில்லை.','Ratings are not stored in the current database yet.':'தற்போதைய தரவுத்தளத்தில் மதிப்பீடுகள் இன்னும் சேமிக்கப்படவில்லை.','No dedicated ratings table is available yet.':'தனிப்பட்ட மதிப்பீட்டு அட்டவணை இன்னும் இல்லை.',
+      'Comma-separated':'காற்புள்ளியால் பிரிக்கவும்','One verified step per line':'ஒரு சரிபார்க்கப்பட்ட படி ஒவ்வொரு வரியிலும்','Why the service was added or changed':'சேவை சேர்க்கப்பட்ட அல்லது மாற்றப்பட்ட காரணம்','Reason for change':'மாற்றத்திற்கான காரணம்','Check URL':'URL-ஐ சரிபார்க்கவும்','Service Name *':'சேவை பெயர் *','Category *':'வகை *','Processing Department *':'செயலாக்கத் துறை *','https://':'https://','Are you sure you want to permanently delete this service?\n\n':'இந்த சேவையை நிரந்தரமாக நீக்க வேண்டுமா?\n\n'
     };
     const adminEnglish = Object.fromEntries(Object.entries(adminTamil).map(([en, ta]) => [ta, en]));
+    function translateAdminValue(value, tamil) {
+      if (!value) return value;
+      if (tamil) {
+        if (adminTamil[value]) return adminTamil[value];
+        const authenticated = value.match(/^Authenticated as (.+)$/);
+        if (authenticated) return `உள்நுழைந்தவர்: ${authenticated[1]}`;
+        const report = value.match(/^Report #(\d+)$/);
+        if (report) return `அறிக்கை #${report[1]}`;
+      } else {
+        if (adminEnglish[value]) return adminEnglish[value];
+        const authenticated = value.match(/^உள்நுழைந்தவர்: (.+)$/);
+        if (authenticated) return `Authenticated as ${authenticated[1]}`;
+        const report = value.match(/^அறிக்கை #(\d+)$/);
+        if (report) return `Report #${report[1]}`;
+      }
+      return value;
+    }
+
     function applyAdminLanguage() {
       const tamil = localStorage.getItem('gateway_lang') === 'ta';
       document.documentElement.lang = tamil ? 'ta' : 'en';
@@ -818,12 +928,27 @@
       while (walker.nextNode()) {
         const node = walker.currentNode;
         const value = node.nodeValue.trim();
-        if (map[value]) node.nodeValue = node.nodeValue.replace(value, map[value]);
+        const translated = translateAdminValue(value, tamil);
+        if (translated !== value) node.nodeValue = node.nodeValue.replace(value, translated);
       }
-      document.querySelectorAll('[placeholder],[title],[aria-label]').forEach(el => ['placeholder','title','aria-label'].forEach(attr => {
+      document.querySelectorAll('[placeholder],[title],[aria-label],[alt]').forEach(el => ['placeholder','title','aria-label','alt'].forEach(attr => {
         const value = el.getAttribute(attr);
-        if (value && map[value]) el.setAttribute(attr, map[value]);
+        if (value) el.setAttribute(attr, translateAdminValue(value, tamil));
       }));
+      document.title = tamil ? 'நிர்வாக டாஷ்போர்டு - தமிழ்நாடு உள்ளாட்சி சேவை நுழைவாயில்' : 'Admin Dashboard - Tamil Nadu Local Government Service Gateway';
+    }
+    function setAdminMessage(element, value) {
+      element.textContent = value || '';
+      applyAdminLanguage();
+    }
+
+    function confirmDeleteService(service) {
+      const tamil = adminTamilMode();
+      const name = serviceText(service, 'name');
+      const category = serviceText(service, 'category');
+      return confirm(tamil
+        ? `இந்த சேவையை நிரந்தரமாக நீக்க வேண்டுமா?\n\n${name}\n${category}`
+        : `Are you sure you want to permanently delete this service?\n\n${service.name}\n${service.category}`);
     }
     document.getElementById('adminLanguageButton').addEventListener('click', () => {
       localStorage.setItem('gateway_lang', localStorage.getItem('gateway_lang') === 'ta' ? 'en' : 'ta');

@@ -6,6 +6,10 @@ const state = {
   activeServiceId: "",
   aiContextServiceId: "",
   aiConversationId: "",
+  aiVoiceRecognition: null,
+  aiVoiceActive: false,
+  aiVoiceShouldSubmit: false,
+  aiVoiceTranscript: "",
   feedbackType: "Feedback",
   pendingVaultView: "profile",
   vaultAccessView: "",
@@ -102,7 +106,14 @@ const i18n = {
     ,settings: "Settings"
     ,searchingServices: "Finding the relevant government service..."
     ,preparingAnswer: "Preparing your answer..."
+    ,voiceStart: "Start voice input"
+    ,voiceStop: "Stop recording"
+    ,voiceListening: "Listening... Click the microphone again to stop."
+    ,aiPlaceholder: "Ask about water connection, Chitta, birth certificate..."
     ,aiUnavailable: "The AI service is temporarily unavailable. I can still show the available service information."
+    ,readAnswer: "Read answer aloud"
+    ,stopReading: "Stop reading"
+    ,signingIn: "Signing in..."
     ,password: { show: "Show", hide: "Hide" }
     ,vault: { unlock: "Unlock Secure Vault", create: "Create Secure Vault PIN", enterLock: "Enter your lock to view protected modules.", createPin: "Create a PIN to protect your saved details.", pin: "Vault PIN", unlockButton: "Unlock" }
     ,common: { close: "Close", cancel: "Cancel" }
@@ -147,7 +158,14 @@ const i18n = {
     ,settings: "அமைப்புகள்"
     ,searchingServices: "தொடர்புடைய அரசு சேவை தேடப்படுகிறது..."
     ,preparingAnswer: "உங்கள் பதில் தயாரிக்கப்படுகிறது..."
+    ,voiceStart: "குரல் உள்ளீட்டைத் தொடங்கவும்"
+    ,voiceStop: "பதிவை நிறுத்தவும்"
+    ,voiceListening: "கேட்கிறது... நிறுத்த மைக்ரோஃபோனை மீண்டும் அழுத்தவும்."
+    ,aiPlaceholder: "குடிநீர் இணைப்பு, சிட்டா, பிறப்புச் சான்றிதழ் பற்றி கேட்கவும்..."
     ,aiUnavailable: "AI சேவை தற்காலிகமாக கிடைக்கவில்லை. கிடைக்கும் சேவை தகவலைக் காட்ட முடியும்."
+    ,readAnswer: "பதிலைச் சத்தமாகப் படிக்கவும்"
+    ,stopReading: "படிப்பதை நிறுத்தவும்"
+    ,signingIn: "உள்நுழைகிறது..."
     ,password: { show: "காட்டவும்", hide: "மறைக்கவும்" }
     ,vault: { unlock: "பாதுகாப்பான சேமிப்பகத்தைத் திறக்கவும்", create: "பாதுகாப்பான சேமிப்பக PIN-ஐ உருவாக்கவும்", enterLock: "பாதுகாக்கப்பட்ட தொகுதிகளைப் பார்க்க உங்கள் பூட்டை உள்ளிடவும்.", createPin: "உங்கள் சேமித்த விவரங்களைப் பாதுகாக்க PIN-ஐ அமைக்கவும்.", pin: "பாதுகாப்பக PIN", unlockButton: "திறக்கவும்" }
     ,common: { close: "மூடவும்", cancel: "ரத்து செய்" }
@@ -670,6 +688,11 @@ function applyPreferences() {
   document.getElementById("pageTitle").textContent = currentTitle();
   translateRenderedUi();
   document.querySelectorAll("[data-toggle-password]").forEach(updatePasswordToggle);
+  document.querySelectorAll("[data-ai-speak]").forEach(button => {
+    const label = button.classList.contains("is-speaking") ? t("stopReading") : t("readAnswer");
+    button.title = label;
+    button.setAttribute("aria-label", label);
+  });
   applyVaultLanguage();
 }
 
@@ -1451,7 +1474,6 @@ const statusText = !configured
         <p class="meta">Current status: <strong>${esc(statusText)}</strong></p>
         <div class="row-actions" style="margin-top:12px">
           <button type="button" class="primary" id="setPinButton">Set PIN</button>
-          <button type="button" class="secondary" id="setPatternButton">Set Pattern</button>
         </div>
         <label style="margin-top:14px">Unlock timeout (minutes)
           <input id="unlockTimeoutMinutes" type="number" min="5" max="240" value="${esc(settings.security?.unlock_timeout_minutes || 20)}">
@@ -1486,6 +1508,48 @@ const statusText = !configured
     </div>
   `;
 }
+function guidanceSteps(value) {
+  if (!value) return [];
+  if (Array.isArray(value)) return value.map(item => String(item || '').trim()).filter(Boolean);
+  try {
+    const parsed = JSON.parse(value);
+    if (Array.isArray(parsed)) return parsed.map(item => String(item || '').trim()).filter(Boolean);
+  } catch (_) {
+    // Admin guidance is stored as one step per line for easy editing.
+  }
+  return String(value).split(/\r?\n/).map(item => item.replace(/^\s*(?:\d+[.)]|[-*])\s*/, '').trim()).filter(Boolean);
+}
+
+function guidanceField(service, field) {
+  if (state.lang === "ta" && service?.[`${field}_ta`]) return service[`${field}_ta`];
+  return service?.[field] || "";
+}
+
+function guidanceStatusLabel(status) {
+  const labels = state.lang === "ta"
+    ? { verified: "சரிபார்க்கப்பட்டது", partially_verified: "ஓரளவு சரிபார்க்கப்பட்டது", needs_verification: "சரிபார்ப்பு தேவை", portal_unavailable: "அதிகாரப்பூர்வ தளம் கிடைக்கவில்லை" }
+    : { verified: "Verified", partially_verified: "Partially verified", needs_verification: "Needs verification", portal_unavailable: "Official portal unavailable" };
+  return labels[status] || labels.needs_verification;
+}
+
+function serviceGuidance(service) {
+  const tamil = state.lang === "ta";
+  const application = [
+    guidanceField(service, "application_instructions"),
+    guidanceField(service, "application_steps")
+  ].find(value => value && !/not currently available in the service database/i.test(value)) || "";
+  const applicationSteps = guidanceSteps(application);
+  const notVerified = tamil
+    ? "இந்தச் சேவைக்கான துல்லியமான தள வழிசெலுத்தல் வழிமுறைகள் இன்னும் சரிபார்க்கப்படவில்லை. அதிகாரப்பூர்வ இணையதளத்தில் தற்போதைய மெனுக்களைச் சரிபார்க்கவும்."
+    : "Service-specific portal navigation instructions have not been verified yet. Check the current menus on the official website.";
+  const applyHeading = tamil ? "எப்படி விண்ணப்பிப்பது" : "How to Apply";
+  return `
+    <details class="service-guidance" open>
+      <summary>${esc(applyHeading)}</summary>
+      ${applicationSteps.length ? `<ol>${applicationSteps.map(step => `<li>${esc(step)}</li>`).join("")}</ol>` : `<p>${esc(notVerified)}</p>`}
+    </details>`;
+}
+
 function openService(serviceId) {
   const service = getService(serviceId);
   if (!service) return;
@@ -1500,7 +1564,6 @@ function openService(serviceId) {
     [state.lang === "ta" ? "விளக்கம்" : "Description", localizedService(service, "description")],
     [state.lang === "ta" ? "தகுதி" : "Eligibility", localizedService(service, "eligibility")],
     [state.lang === "ta" ? "தேவையான ஆவணங்கள்" : "Required Documents", localizedService(service, "documents")],
-    [state.lang === "ta" ? "விண்ணப்ப நடைமுறை" : "Application Steps", localizedService(service, "application_steps")],
     [state.lang === "ta" ? "செயலாக்க நேரம்" : "Processing Time", localizedService(service, "processing_time")],
     [state.lang === "ta" ? "கட்டணம்" : "Fee", localizedService(service, "fee")],
     [state.lang === "ta" ? "அதிகாரப்பூர்வ இணையதளம்" : "Official Website", service.officialWebsite],
@@ -1516,14 +1579,7 @@ function openService(serviceId) {
       <p>${esc(localizedServiceLabelNote(service))}</p>
       </div>
     ` : ""}
-    <div class="form-assist-box">
-      <h3>Profile Form Assist</h3>
-      <p>Copy your saved details and document list while filling the official website.</p>
-      <div class="row-actions">
-        <button class="secondary" data-copy-profile>Copy profile details</button>
-        <button class="ghost" data-copy-service-profile="${esc(service.id)}">Copy service + profile checklist</button>
-      </div>
-    </div>
+    ${serviceGuidance(service)}
     <div class="official-links">
       ${officialButton("Official Website", service.officialWebsite, "primary")}
     </div>
@@ -1532,12 +1588,6 @@ function openService(serviceId) {
       <button class="ghost" data-bookmark="${esc(service.id)}">Bookmark</button>
       <button class="ghost" data-feedback-type="Broken Link" data-feedback-service="${esc(service.id)}">Report Broken Link</button>
     </div>
-    <form class="form-panel feedback-box" id="serviceBrokenLinkForm">
-      <h3>Report a broken link</h3>
-      <p>Tell the administrator what is wrong with this service link.</p>
-      <label class="full">What is wrong?<textarea name="message" placeholder="Application link is not opening."></textarea></label>
-      <button class="primary" type="submit">Submit Report</button>
-    </form>
   `;
   document.getElementById("serviceDialog").showModal();
   translateRenderedUi();
@@ -1591,6 +1641,11 @@ function openDigiLocker() {
 
 function openAuth(mode = "login") {
   resetAuthForms();
+  const loginStatus = document.getElementById("loginStatus");
+  if (loginStatus) {
+    loginStatus.hidden = true;
+    loginStatus.textContent = "";
+  }
   setAuthMode(mode);
   document.getElementById("authDialog").showModal();
   translateRenderedUi();
@@ -2091,22 +2146,100 @@ function openAi() {
   }
   panel.classList.add("open");
   panel.setAttribute("aria-hidden", "false");
+  updateAiVoiceButton();
   document.getElementById("aiText").focus();
 }
 
 function closeAi() {
+  if (state.aiVoiceActive) stopAiVoice(false);
   const panel = document.getElementById("aiPanel");
   panel.classList.remove("open");
   panel.setAttribute("aria-hidden", "true");
+}
+
+function updateAiVoiceButton(listening = state.aiVoiceActive) {
+  const button = document.getElementById("aiMicButton");
+  if (!button) return;
+  button.classList.toggle("is-listening", Boolean(listening));
+  button.setAttribute("aria-pressed", String(Boolean(listening)));
+  const label = listening ? t("voiceStop") : t("voiceStart");
+  button.setAttribute("aria-label", label);
+  button.title = label;
+  button.textContent = listening ? "■" : "🎙";
+  const input = document.getElementById("aiText");
+  if (input && !listening) input.placeholder = t("aiPlaceholder");
+}
+
+function stopAiVoice(submit = true) {
+  state.aiVoiceShouldSubmit = Boolean(submit);
+  state.aiVoiceActive = false;
+  const recognition = state.aiVoiceRecognition;
+  if (recognition) {
+    try { recognition.stop(); } catch (_) {}
+  } else {
+    updateAiVoiceButton(false);
+  }
 }
 
 function addAiBubble(message, who = "ai") {
   const log = document.getElementById("aiLog");
   const bubble = document.createElement("div");
   bubble.className = `ai-bubble ${who === "user" ? "user" : ""}`;
-  bubble.textContent = message;
+  if (who === "user") {
+    bubble.textContent = message;
+  } else {
+    const text = document.createElement("span");
+    text.className = "ai-answer-text";
+    text.textContent = message;
+    const speak = document.createElement("button");
+    speak.type = "button";
+    speak.className = "ai-speak-button";
+    speak.dataset.aiSpeak = "true";
+    speak.title = t("readAnswer");
+    speak.setAttribute("aria-label", t("readAnswer"));
+    speak.textContent = "🔊";
+    bubble.append(text, speak);
+  }
   log.appendChild(bubble);
   log.scrollTop = log.scrollHeight;
+}
+
+function toggleAiSpeech(button) {
+  if (!("speechSynthesis" in window)) {
+    toast(state.lang === "ta" ? "இந்த உலாவியில் குரல் வாசிப்பு ஆதரிக்கப்படவில்லை." : "Speech playback is not supported in this browser.");
+    return;
+  }
+  const bubble = button.closest(".ai-bubble");
+  const text = bubble?.querySelector(".ai-answer-text")?.textContent || "";
+  if (!text) return;
+  if (window.speechSynthesis.speaking && button.classList.contains("is-speaking")) {
+    window.speechSynthesis.cancel();
+    button.classList.remove("is-speaking");
+    button.textContent = "🔊";
+    button.title = t("readAnswer");
+    button.setAttribute("aria-label", t("readAnswer"));
+    return;
+  }
+  document.querySelectorAll(".ai-speak-button.is-speaking").forEach(item => {
+    item.classList.remove("is-speaking");
+    item.textContent = "🔊";
+    item.title = t("readAnswer");
+    item.setAttribute("aria-label", t("readAnswer"));
+  });
+  window.speechSynthesis.cancel();
+  const utterance = new SpeechSynthesisUtterance(text);
+  utterance.lang = state.lang === "ta" ? "ta-IN" : "en-IN";
+  utterance.onend = () => {
+    button.classList.remove("is-speaking");
+    button.textContent = "🔊";
+    button.title = t("readAnswer");
+    button.setAttribute("aria-label", t("readAnswer"));
+  };
+  button.classList.add("is-speaking");
+  button.textContent = "■";
+  button.title = t("stopReading");
+  button.setAttribute("aria-label", t("stopReading"));
+  window.speechSynthesis.speak(utterance);
 }
 
 function findBestService(question) {
@@ -2171,26 +2304,71 @@ function askAi(raw = "") {
   input.value = "";
   const answer = aiAnswer(question);
   addAiBubble(answer, "ai");
-  if ("speechSynthesis" in window) {
-    const utterance = new SpeechSynthesisUtterance(answer);
-    utterance.lang = state.lang === "ta" ? "ta-IN" : "en-IN";
-    window.speechSynthesis.cancel();
-    window.speechSynthesis.speak(utterance);
-  }
 }
 
 function startAiVoice() {
+  if (state.aiVoiceActive) {
+    stopAiVoice(true);
+    return;
+  }
   const Recognition = window.SpeechRecognition || window.webkitSpeechRecognition;
   if (!Recognition) {
     toast("Voice input is not supported in this browser.");
     return;
   }
   const rec = new Recognition();
+  state.aiVoiceRecognition = rec;
+  state.aiVoiceActive = true;
+  state.aiVoiceShouldSubmit = false;
+  state.aiVoiceTranscript = "";
   rec.lang = state.lang === "ta" ? "ta-IN" : "en-IN";
-  rec.interimResults = false;
-  rec.onresult = event => askAi(event.results[0][0].transcript);
-  rec.onerror = () => toast("Could not hear clearly. Please try again.");
-  rec.start();
+  rec.continuous = true;
+  rec.interimResults = true;
+  rec.onstart = () => {
+    updateAiVoiceButton(true);
+    const input = document.getElementById("aiText");
+    if (input) input.placeholder = t("voiceListening");
+  };
+  rec.onresult = event => {
+    let transcript = "";
+    for (let index = 0; index < event.results.length; index += 1) {
+      transcript += `${event.results[index][0].transcript} `;
+    }
+    state.aiVoiceTranscript = transcript.trim();
+    const input = document.getElementById("aiText");
+    if (input) input.value = state.aiVoiceTranscript;
+  };
+  rec.onerror = event => {
+    if (event.error === "aborted") return;
+    state.aiVoiceShouldSubmit = false;
+    state.aiVoiceActive = false;
+    state.aiVoiceRecognition = null;
+    updateAiVoiceButton(false);
+    toast("Could not hear clearly. Please try again.");
+  };
+  rec.onend = () => {
+    if (state.aiVoiceActive) {
+      // Some browsers end recognition after a short silence even in
+      // continuous mode. Restart while the user is still recording.
+      try { rec.start(); } catch (_) {}
+      return;
+    }
+    const transcript = state.aiVoiceTranscript.trim();
+    const shouldSubmit = state.aiVoiceShouldSubmit;
+    state.aiVoiceRecognition = null;
+    state.aiVoiceShouldSubmit = false;
+    state.aiVoiceTranscript = "";
+    updateAiVoiceButton(false);
+    if (shouldSubmit && transcript) askAi(transcript);
+  };
+  try {
+    rec.start();
+  } catch (_) {
+    state.aiVoiceActive = false;
+    state.aiVoiceRecognition = null;
+    updateAiVoiceButton(false);
+    toast("Could not start voice input. Please try again.");
+  }
 }
 
 async function scanQr() {
@@ -2784,6 +2962,8 @@ function openSecurityDialog() {
   if (event.target.id === "closeAi") closeAi();
   if (event.target.id === "aiAskButton") askAi();
   if (event.target.id === "aiMicButton") startAiVoice();
+  const aiSpeakButton = event.target.closest("[data-ai-speak]");
+  if (aiSpeakButton) toggleAiSpeech(aiSpeakButton);
   if (event.target.id === "qrButton") scanQr();
   if (event.target.id === "notifyButton") requestNotifications();
   if (event.target.id === "darkModeButton") {
@@ -2992,6 +3172,7 @@ document.addEventListener("change", event => {
     const serviceDialog = document.getElementById("serviceDialog");
     if (serviceDialog?.open && state.activeServiceId) openService(state.activeServiceId);
     translateRenderedUi();
+    updateAiVoiceButton();
   }
   if (event.target.id === "qrFile") handleQrFile(event.target.files[0]);
 });
@@ -3058,7 +3239,12 @@ document.addEventListener("submit", async event => {
 });
 
 document.getElementById("loginButton").addEventListener("click", async event => {
-  await runButtonAction(event.currentTarget, "Signing in...", async () => {
+  const status = document.getElementById("loginStatus");
+  if (status) {
+    status.hidden = false;
+    status.textContent = t("signingIn");
+  }
+  await runButtonAction(event.currentTarget, t("signingIn"), async () => {
     await api("/api/login", {
       method: "POST",
       body: JSON.stringify({
@@ -3071,7 +3257,10 @@ document.getElementById("loginButton").addEventListener("click", async event => 
     clearPrivateSessionState(false);
     toast("Logged in");
     await refreshPrivateData();
-  }).catch(err => toast(err.message));
+  }).catch(err => {
+    if (status) status.textContent = err.message || t("login");
+    toast(err.message);
+  });
 });
 
 document.getElementById("googleLoginButton").addEventListener("click", () => {
@@ -3165,21 +3354,9 @@ async function askAi(raw = "") {
     await new Promise(resolve => window.requestAnimationFrame(resolve));
     statusBubble.remove();
     addAiBubble(result.answer, "ai");
-    if (result.service) {
-      state.aiContextServiceId = result.service.id || "";
-      const wrapper = document.createElement("div");
-      wrapper.innerHTML = renderAiServiceCard(result.service, question);
-      log.appendChild(wrapper.firstElementChild);
-      log.scrollTop = log.scrollHeight;
-    } else if (result.matches && result.matches.length > 1) {
-      addAiBubble(`Relevant services: ${result.matches.map(s => s.name).join(", ")}`, "ai");
-    }
-    if ("speechSynthesis" in window) {
-      const utterance = new SpeechSynthesisUtterance(result.answer);
-      utterance.lang = state.lang === "ta" ? "ta-IN" : "en-IN";
-      window.speechSynthesis.cancel();
-      window.speechSynthesis.speak(utterance);
-    }
+    // Keep the selected service internally for follow-up questions, but show
+    // only the answer. The repeated service card is not part of the answer.
+    if (result.service) state.aiContextServiceId = result.service.id || "";
   } catch (err) {
     statusBubble.remove();
     addAiBubble(t("aiUnavailable"), "ai");

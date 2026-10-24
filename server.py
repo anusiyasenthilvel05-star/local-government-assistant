@@ -15,22 +15,25 @@ import psycopg
 from psycopg.rows import dict_row
 import uuid
 import threading
+import time
 from queue import Empty, Full, LifoQueue
 from difflib import SequenceMatcher
 from dotenv import load_dotenv
 
-load_dotenv()
-
-
 ROOT = Path(__file__).resolve().parent
+load_dotenv(ROOT / ".env")
+
+
 STATIC = ROOT / "static"
 UPLOADS = ROOT / "user_uploads"
 APP_NAME = "Tamil Nadu Local Government Service Gateway"
+BACKEND_REVISION = "ai-ollama-rag-v6"
 ADMIN_SESSION_COOKIE = "tnlg_admin_session"
 DIGILOCKER_URL = "https://www.digilocker.gov.in/"
 GOOGLE_AUTH_ENDPOINT = "https://accounts.google.com/o/oauth2/v2/auth"
 GOOGLE_TOKEN_ENDPOINT = "https://oauth2.googleapis.com/token"
 GOOGLE_USERINFO_ENDPOINT = "https://openidconnect.googleapis.com/v1/userinfo"
+GOOGLE_TOKENINFO_ENDPOINT = "https://oauth2.googleapis.com/tokeninfo"
 DISCLAIMER = (
     "This platform is an information and navigation gateway only. It is not a government "
     "service portal, does not replace any official website, and never processes applications, "
@@ -146,6 +149,54 @@ PORTALS = {
         "website": "https://www.elections.tn.gov.in/",
     },
 }
+
+# Small, source-backed fallbacks for services whose database guidance has not
+# yet been imported. These do not replace stored guidance; they only prevent
+# the AI and details view from claiming that a verified route is unavailable.
+SERVICE_GUIDANCE_FALLBACKS = {
+    "birth-death-death-certificate": {
+        "application_instructions": (
+            "Open the Tamil Nadu Civil Registration System Death Certificate Search page.\n"
+            "Enter the death-registration details requested by the official page and select Search.\n"
+            "Review the matching registration record and use the available certificate download or print option.\n"
+            "If the record is not available online, contact the relevant local body or use the Tamil Nadu e-Sevai service for the current process."
+        ),
+        "application_instructions_ta": (
+            "தமிழ்நாடு பிறப்பு மற்றும் இறப்பு பதிவு அமைப்பின் இறப்புச் சான்றிதழ் தேடல் பக்கத்தைத் திறக்கவும்.\n"
+            "அதிகாரப்பூர்வ பக்கத்தில் கேட்கப்படும் இறப்பு பதிவு விவரங்களை உள்ளிட்டு தேடலைத் தேர்ந்தெடுக்கவும்.\n"
+            "கிடைக்கும் பதிவைச் சரிபார்த்து, சான்றிதழைப் பதிவிறக்க அல்லது அச்சிடுவதற்கான விருப்பத்தைப் பயன்படுத்தவும்.\n"
+            "பதிவு இணையத்தில் கிடைக்கவில்லை என்றால், தொடர்புடைய உள்ளாட்சி அமைப்பை அணுகவும் அல்லது தற்போதைய நடைமுறைக்கு தமிழ்நாடு இ-சேவை மையத்தைப் பயன்படுத்தவும்."
+        ),
+        "navigation_steps": (
+            "Open https://www.crstn.org/birth_death_tn/DCert.\n"
+            "Use the Death Certificate Search option.\n"
+            "Enter the requested registration details and search.\n"
+            "Download or print the certificate when the record is found."
+        ),
+        "navigation_steps_ta": (
+            "https://www.crstn.org/birth_death_tn/DCert என்ற அதிகாரப்பூர்வ இணைப்பைத் திறக்கவும்.\n"
+            "Death Certificate Search விருப்பத்தைத் தேர்ந்தெடுக்கவும்.\n"
+            "கேட்கப்படும் பதிவு விவரங்களை உள்ளிட்டு தேடவும்.\n"
+            "பதிவு கிடைத்தால் சான்றிதழைப் பதிவிறக்கவும் அல்லது அச்சிடவும்."
+        ),
+    }
+}
+
+UNAVAILABLE_GUIDANCE_MARKERS = {
+    "this information is not currently available in the service database.",
+    "this information is not currently available in the service database",
+    "not currently available in the service database.",
+    "not currently available in the service database",
+}
+
+
+def usable_guidance_value(*values):
+    """Return the first real guidance value, ignoring stored placeholders."""
+    for value in values:
+        text = str(value or "").strip()
+        if text and text.casefold() not in UNAVAILABLE_GUIDANCE_MARKERS:
+            return text
+    return ""
 
 
 CATEGORIES = [
@@ -781,6 +832,9 @@ def normalize_ai_query(question):
     value = str(question or "").lower()
     for tamil, english in aliases.items():
         value = value.replace(tamil, english)
+    # Keep common electricity wording consistent with service names such as
+    # "Electricity Bill Payment" and "Electric Bill Payment".
+    value = re.sub(r"\belectricity\b", "electric", value)
     value = re.sub(r"பிறப்ப.{0,8}சான்றிதழ.{0,10}", "birth certificate", value)
     value = re.sub(r"வருமான.{0,8}சான்றிதழ.{0,10}", "income certificate", value)
     value = re.sub(r"சமூக.{0,8}சான்றிதழ.{0,10}", "community certificate", value)
@@ -788,6 +842,38 @@ def normalize_ai_query(question):
     value = re.sub(r"எப்படி (விண்ணப்பிப்பது|apply பண்ணுவது)", "how to apply", value)
     value = re.sub(r"(certificate|chitta|patta)(க்கு|வை|வும்|ஐ|இல்|இன்)", r"\1", value)
     return normalize_text(value)
+
+
+def service_identity_text(service):
+    """Return only searchable service identity fields in canonical form."""
+    raw = " ".join(str(service.get(key, "")) for key in (
+        "name", "category", "description", "department", "tags", "local_body", "local_bodies"
+    ))
+    return normalize_ai_query(raw)
+
+
+def context_service_matches_question(question, service):
+    """Prevent a previous service from answering a new service question."""
+    q = normalize_ai_query(question)
+    identity = service_identity_text(service)
+    if not q or not identity:
+        return False
+    generic_terms = {
+        "what", "which", "where", "how", "can", "could", "would", "i", "me", "my",
+        "the", "a", "an", "is", "are", "for", "this", "that", "to", "of", "do",
+        "does", "service", "services", "available", "please", "tell", "about", "give",
+        "government", "official", "website", "site", "link", "url", "direct", "online",
+        "application", "apply", "show", "get", "find", "payment", "pay", "bill",
+    }
+    query_terms = {word for word in q.split() if len(word) > 2 and word not in generic_terms}
+    if not query_terms:
+        return True
+    service_name = normalize_ai_query(service.get("name"))
+    # An exact service name in the new question is always a valid context use.
+    if service_name and f" {service_name} " in f" {q} ":
+        return True
+    # Reuse context only when at least one meaningful service term identifies it.
+    return any(term in identity for term in query_terms)
 
 
 def find_matching_services(question, limit=5, min_score=18):
@@ -811,15 +897,28 @@ def find_matching_services(question, limit=5, min_score=18):
     expanded_words = list(q_words)
     for word in q_words:
         expanded_words.extend(synonym_terms.get(word, []))
+    generic_catalog_terms = {
+        "bill", "bills", "payment", "payments", "pay", "fee", "fees", "charge", "charges",
+        "status", "link", "url", "website", "site", "official", "direct", "online",
+    }
+    specific_query_terms = set(q_words) - generic_catalog_terms
+    payment_query = bool(set(q_words) & {"payment", "payments", "pay", "fee", "fees", "charge", "charges"})
+    status_query = bool(set(q_words) & {"status", "track", "tracking"})
     with db() as conn:
         services = [dict(row) for row in conn.execute("SELECT * FROM services")]
     scored = []
     for service in services:
         hay = service_text(service)
-        name = normalize_text(service.get("name"))
+        name = normalize_ai_query(service.get("name"))
         category = normalize_text(service.get("category"))
         department = normalize_text(service.get("department"))
-        identity_text = normalize_text(" ".join(str(service.get(key, "")) for key in ("name", "category", "description", "department", "tags", "local_body", "local_bodies")))
+        identity_text = service_identity_text(service)
+        if specific_query_terms and not any(term in identity_text for term in specific_query_terms):
+            continue
+        if payment_query and not any(term in identity_text for term in {"payment", "payments", "pay", "fee", "fees", "charge", "charges"}):
+            continue
+        if status_query and not any(term in identity_text for term in {"status", "track", "tracking"}):
+            continue
         score = 0.0
         if q == name:
             score += 100
@@ -852,7 +951,7 @@ def exact_service_matches(question):
     with db() as conn:
         services = [dict(row) for row in conn.execute("SELECT * FROM services")]
     for service in services:
-        name = normalize_text(service.get("name"))
+        name = normalize_ai_query(service.get("name"))
         if name and f" {name} " in f" {q} ":
             matches.append(service)
     return matches
@@ -866,7 +965,7 @@ def ai_intent(question):
         return "required_documents"
     if any(term in q for term in ["eligible", "eligibility", "who can apply", "who is this for"]):
         return "eligibility"
-    if any(term in q for term in ["how do i apply", "how to apply", "application steps", "steps", "process", "procedure"]):
+    if any(term in q for term in ["how do i apply", "how to apply", "how to operate", "application steps", "steps", "process", "procedure"]):
         return "application_process"
     if any(term in q for term in ["fee", "cost", "charge", "how much", "price"]):
         return "fee"
@@ -874,7 +973,7 @@ def ai_intent(question):
         return "processing_time"
     if any(term in q for term in ["payment link", "how can i pay", "pay online"]):
         return "official_link"
-    if any(term in q for term in ["application link", "where can i apply", "apply online"]):
+    if any(term in q for term in ["application link", "where can i apply", "apply online", "direct link", "official link", "link", "url", "official website", "official site"]):
         return "official_link"
     if any(term in q for term in ["track", "tracking", "status link", "application status"]):
         return "application_status"
@@ -899,7 +998,7 @@ def is_generic_follow_up(question):
         "what documents", "documents required", "what is the fee", "how much", "who is eligible",
         "what is the eligibility", "how long", "processing time", "how do i apply", "how to apply",
         "application steps", "official website", "application link", "payment link", "status link",
-        "track my application", "download link", "where can i apply",
+        "track my application", "download link", "where can i apply", "direct link", "official link", "official website", "url",
     ])
 
 
@@ -922,7 +1021,7 @@ def ai_sources(service, question):
     q = normalize_ai_query(question)
     complete = any(term in q for term in ["complete details", "full details", "all details", "everything about"])
     candidates = []
-    if complete or "application link" in q or "where can i apply" in q or "apply online" in q:
+    if complete or any(term in q for term in ["application link", "where can i apply", "apply online", "direct link", "official link", "link", "url"]):
         candidates.append(("Official application", service.get("application_url")))
     if complete or "payment" in q or "pay online" in q:
         candidates.append(("Official payment portal", service.get("payment_url")))
@@ -946,16 +1045,94 @@ def service_identity_matches(question, service):
     q = normalize_ai_query(question)
     stop_words = {"what", "which", "where", "how", "can", "i", "me", "my", "the", "a", "an", "is", "are", "for", "this", "that", "to", "of", "do", "does", "service", "services", "available", "please", "tell", "about", "government", "certificate", "cert", "apply", "application", "online", "new"}
     query_terms = {word for word in q.split() if len(word) > 2 and word not in stop_words}
-    identity = normalize_text(" ".join(str(service.get(key, "")) for key in ("name", "category", "description", "department", "tags", "local_body", "local_bodies")))
+    identity = service_identity_text(service)
     if not query_terms:
         return False
     service_name = normalize_text(service.get("name"))
     if service_name and f" {service_name} " in f" {q} ":
         return True
+    # Billing words are not enough to identify a service: they occur in many
+    # unrelated records. When the user supplies a subject such as electric,
+    # water, sewer, property, or tax, require that subject in the service
+    # identity before keeping the candidate.
+    generic_catalog_terms = {
+        "bill", "bills", "payment", "payments", "pay", "fee", "fees", "charge", "charges",
+        "status", "link", "url", "website", "site", "official", "direct", "online",
+    }
+    specific_terms = query_terms - generic_catalog_terms
+    if specific_terms:
+        if not any(term in identity for term in specific_terms):
+            return False
+        # Do not answer a payment question with a status-only service (or a
+        # status question with a payment-only service) just because both share
+        # the same utility name.
+        payment_terms = {"payment", "payments", "pay", "fee", "fees", "charge", "charges"}
+        status_terms = {"status", "track", "tracking"}
+        if query_terms & payment_terms and not (identity.split() and any(term in identity for term in payment_terms)):
+            return False
+        if query_terms & status_terms and not any(term in identity for term in status_terms):
+            return False
+        return True
     return any(term in identity for term in query_terms)
 
 
+def narrow_service_matches(question, matches):
+    """Apply a final topic/action guard before clarification is returned."""
+    q = normalize_ai_query(question)
+    if not matches:
+        return []
+    topic_aliases = {
+        "electric": {"electric", "electricity"},
+        "water": {"water"},
+        "sewer": {"sewer", "sewerage", "drainage", "ugd"},
+        "property": {"property", "house"},
+        "tax": {"tax"},
+    }
+    topic_terms = set()
+    for aliases in topic_aliases.values():
+        if any(term in q.split() for term in aliases):
+            topic_terms.update(aliases)
+    narrowed = matches
+    if topic_terms:
+        topic_matches = [item for item in narrowed if any(term in service_identity_text(item) for term in topic_terms)]
+        if topic_matches:
+            narrowed = topic_matches
+    action_terms = set()
+    if any(term in q.split() for term in {"payment", "payments", "pay", "fee", "fees", "charge", "charges"}):
+        action_terms.update({"payment", "payments", "pay", "fee", "fees", "charge", "charges"})
+    if any(term in q.split() for term in {"status", "track", "tracking"}):
+        action_terms.update({"status", "track", "tracking"})
+    if action_terms:
+        action_matches = [item for item in narrowed if any(term in service_identity_text(item) for term in action_terms)]
+        if action_matches:
+            narrowed = action_matches
+    return narrowed
+
+
+def catalog_url(value):
+    """Extract a plain URL from a catalog value, including old Markdown links."""
+    raw = str(value or "").strip()
+    match = re.search(r"https?://[^\s)\]>]+", raw)
+    return match.group(0).rstrip(".,") if match else ""
+
+
 def service_summary(service):
+    fallback = SERVICE_GUIDANCE_FALLBACKS.get(str(service.get("id") or ""), {})
+    required_documents = usable_guidance_value(
+        service.get("required_documents_en"), service.get("required_documents")
+    )
+    required_documents_ta = service.get("required_documents_ta") or ""
+    application_steps = usable_guidance_value(
+        service.get("application_steps_en"), service.get("application_steps"),
+        service.get("application_instructions"), service.get("navigation_steps"),
+        service.get("how_to_apply_en"), fallback.get("application_instructions"),
+        fallback.get("navigation_steps")
+    )
+    application_steps_ta = usable_guidance_value(
+        service.get("application_steps_ta"), service.get("application_instructions_ta"),
+        service.get("navigation_steps_ta"), service.get("how_to_apply_ta"),
+        fallback.get("application_instructions_ta"), fallback.get("navigation_steps_ta")
+    )
     summary = {
         "id": service.get("id", ""),
         "name": service.get("name", ""),
@@ -963,30 +1140,32 @@ def service_summary(service):
         "description": service.get("description", ""),
         "department": service.get("department", ""),
         "eligibility": service.get("eligibility", ""),
-        "required_documents": service.get("required_documents", ""),
-        "application_steps": service.get("application_steps", ""),
+        "required_documents": required_documents,
+        "required_documents_ta": required_documents_ta,
+        "application_steps": application_steps,
+        "application_steps_ta": application_steps_ta,
         "processing_time": service.get("processing_time", ""),
         "fee": service.get("fee", ""),
-        "application_url": service.get("application_url") or service.get("applicationLink") or "",
-        "payment_url": service.get("payment_url") or service.get("paymentLink") or "",
-        "status_url": service.get("status_url") or service.get("statusLink") or "",
-        "download_url": service.get("download_url") or service.get("downloadLink") or "",
-        "official_website": service.get("official_website") or service.get("officialWebsite") or "",
+        "application_url": catalog_url(service.get("application_url") or service.get("applicationLink") or service.get("official_website") or service.get("officialWebsite")),
+        "payment_url": catalog_url(service.get("payment_url") or service.get("paymentLink")),
+        "status_url": catalog_url(service.get("status_url") or service.get("statusLink")),
+        "download_url": catalog_url(service.get("download_url") or service.get("downloadLink")),
+        "official_website": catalog_url(service.get("official_website") or service.get("officialWebsite")),
         "status": service.get("status", ""),
         "updated_at": service.get("updated_at", ""),
     }
     return summary
 
 
-def build_ai_context(service, question=""):
+def build_ai_context(service, question="", language="en"):
     q = normalize_ai_query(question)
     complete = any(term in q for term in ["complete details", "full details", "all details", "everything about"])
     wants_docs = any(term in q for term in ["document", "docs", "required"])
     wants_eligibility = any(term in q for term in ["eligible", "eligibility", "who can apply"])
-    wants_steps = any(term in q for term in ["how do i apply", "application steps", "steps", "process", "procedure"])
+    wants_steps = any(term in q for term in ["how do i apply", "how to apply", "how to operate", "application steps", "steps", "process", "procedure"])
     wants_time = any(term in q for term in ["how long", "processing time", "take"])
     wants_fee = any(term in q for term in ["fee", "cost", "charge", "how much", "price", "pay"])
-    wants_application = any(term in q for term in ["application link", "where can i apply", "apply online"])
+    wants_application = any(term in q for term in ["application link", "where can i apply", "apply online", "direct link", "official link", "link", "url", "official website", "official site"])
     wants_payment = any(term in q for term in ["payment link", "how can i pay", "pay online"])
     wants_status = any(term in q for term in ["track", "tracking", "status link", "application status"])
     wants_download = any(term in q for term in ["download", "download link"])
@@ -1014,10 +1193,14 @@ def build_ai_context(service, question=""):
         if wants_status: requested.add("status_url")
         if wants_download: requested.add("download_url")
         if wants_website: requested.add("official_website")
+    localized = language == "ta"
     lines = [f"Service: {service.get('name', '')}"]
     for key, label in fields:
         if key in requested:
-            lines.append(f"{label}: {service.get(key) or 'Not currently available in the service database.'}")
+            value = service.get(key)
+            if localized and service.get(f"{key}_ta"):
+                value = service.get(f"{key}_ta")
+            lines.append(f"{label}: {value or 'Not currently available in the service database.'}")
     return "\n".join(lines)
 
 
@@ -1105,16 +1288,19 @@ def answer_from_service(question, service, language="en"):
     intents = [
         ("Required documents", ["document", "docs", "required", "need"], "required_documents"),
         ("Eligibility", ["eligible", "eligibility", "who can apply", "who is this for"], "eligibility"),
-        ("Application steps", ["how do i apply", "application steps", "steps", "process", "procedure"], "application_steps"),
+        ("Application steps", ["how do i apply", "how to apply", "how to operate", "application steps", "steps", "process", "procedure"], "application_steps"),
         ("Processing time", ["how long", "processing time", "when will it take"], "processing_time"),
         ("Fee", ["fee", "cost", "charge", "how much", "price"], "fee"),
-        ("Application link", ["application link", "where can i apply", "apply online"], "application_url"),
+        ("Official link", ["application link", "where can i apply", "apply online", "direct link", "official link", "link", "url", "official website", "official site"], "application_url"),
         ("Payment link", ["payment link", "how can i pay", "pay online"], "payment_url"),
         ("Status tracking link", ["track", "tracking", "status link", "application status"], "status_url"),
         ("Download link", ["download", "download link"], "download_url"),
         ("Official website", ["official website", "official site"], "official_website"),
     ]
-    parts = [f"Based on the service information currently available in this website: {service.get('name', 'the service')}."]
+    # Return only the requested information. The selected service is tracked
+    # separately in the API response, so repeating its catalogue summary in
+    # every answer makes the chat noisy.
+    parts = []
     if complete:
         fields = [
             ("Description", "description"), ("Category", "category"), ("Department", "department"),
@@ -1125,21 +1311,41 @@ def answer_from_service(question, service, language="en"):
             ("Official Website", "official_website"),
         ]
         for label, key in fields:
-            parts.append(f"{label}: {service.get(key) or missing}")
+            value = service.get(key)
+            if language == "ta" and service.get(f"{key}_ta"):
+                value = service.get(f"{key}_ta")
+            parts.append(f"{label}: {value or missing}")
     else:
         found = False
         for label, terms, key in intents:
             if any(term in q for term in terms):
-                parts.append(f"{label}: {service.get(key) or missing}")
+                value = service.get(key)
+                if language == "ta" and service.get(f"{key}_ta"):
+                    value = service.get(f"{key}_ta")
+                if key == "application_url":
+                    value = value or service.get("official_website")
+                parts.append(f"{label}: {value or missing}")
                 found = True
         if not found:
-            parts.append(f"{service.get('description') or missing}")
+            overview_fields = [
+                ("Description", "description"),
+                ("Department", "department"),
+                ("Eligibility", "eligibility"),
+                ("Required documents", "required_documents"),
+                ("Application steps", "application_steps"),
+                ("Official website", "official_website"),
+            ]
+            for label, key in overview_fields:
+                value = service.get(key)
+                if language == "ta" and service.get(f"{key}_ta"):
+                    value = service.get(f"{key}_ta")
+                if value:
+                    parts.append(f"{label}: {value}")
     answer = "\n".join(dict.fromkeys(parts))
     if language == "ta":
         translations = {
-            "Based on the service information currently available in this website": "இந்த இணையதளத்தில் தற்போது கிடைக்கும் சேவை தகவலின் அடிப்படையில்",
             "Required documents": "தேவையான ஆவணங்கள்", "Eligibility": "தகுதி", "Application steps": "விண்ணப்ப நடைமுறை",
-            "Processing time": "செயலாக்க நேரம்", "Fee": "கட்டணம்", "Application link": "விண்ணப்ப இணைப்பு",
+            "Processing time": "செயலாக்க நேரம்", "Fee": "கட்டணம்", "Application link": "அதிகாரப்பூர்வ இணைப்பு", "Official link": "அதிகாரப்பூர்வ இணைப்பு",
             "Payment link": "கட்டண இணைப்பு", "Status tracking link": "நிலை கண்காணிப்பு இணைப்பு",
             "Download link": "பதிவிறக்க இணைப்பு", "Official website": "அதிகாரப்பூர்வ இணையதளம்",
             "This information is not currently available in the service database.": "இந்த தகவல் தற்போது சேவை தரவுத்தளத்தில் இல்லை.",
@@ -1156,11 +1362,40 @@ def answer_from_service(question, service, language="en"):
     return answer
 
 
+def application_guidance_answer(service, language="en"):
+    """Return the exact stored How to Apply text for a service."""
+    if language == "ta":
+        value = usable_guidance_value(
+            service.get("application_steps_ta"), service.get("application_instructions_ta"),
+            service.get("navigation_steps_ta"), service.get("how_to_apply_ta")
+        )
+    else:
+        value = usable_guidance_value(
+            service.get("application_steps_en"), service.get("application_steps"),
+            service.get("application_instructions"), service.get("navigation_steps"),
+            service.get("how_to_apply_en")
+        )
+    if not value:
+        return ""
+    heading = "விண்ணப்ப நடைமுறை" if language == "ta" else "Application steps"
+    return f"{heading}: {value}"
+
+
 def ai_provider_config():
     api_key = (os.environ.get("AI_API_KEY") or os.environ.get("OPENAI_API_KEY") or "").strip()
     provider = (os.environ.get("AI_PROVIDER") or "openai").strip().lower()
-    model = (os.environ.get("AI_MODEL") or "gpt-4.1-mini").strip()
-    return {"api_key": api_key, "provider": provider, "model": model}
+    default_model = (
+        "llama3" if provider == "ollama"
+        else "gemini-2.5-flash" if provider == "gemini"
+        else "gpt-4.1-mini"
+    )
+    model = (os.environ.get("AI_MODEL") or default_model).strip()
+    base_url = (os.environ.get("AI_BASE_URL") or "http://127.0.0.1:11434").strip().rstrip("/")
+    try:
+        timeout = max(30, int(os.environ.get("AI_TIMEOUT_SECONDS", "120")))
+    except ValueError:
+        timeout = 120
+    return {"api_key": api_key, "provider": provider, "model": model, "base_url": base_url, "timeout": timeout}
 
 
 def official_web_search(question):
@@ -1199,7 +1434,15 @@ def official_web_search(question):
 
 def call_ai_provider(question, service, context):
     cfg = ai_provider_config()
-    if not cfg["api_key"] or cfg["provider"] != "openai":
+    if cfg["provider"] == "ollama":
+        endpoint = f"{cfg['base_url']}/api/chat"
+    elif cfg["provider"] == "gemini" and cfg["api_key"]:
+        model_path = quote(cfg["model"], safe="")
+        key = quote(cfg["api_key"], safe="")
+        endpoint = f"https://generativelanguage.googleapis.com/v1beta/models/{model_path}:generateContent?key={key}"
+    elif cfg["provider"] == "openai" and cfg["api_key"]:
+        endpoint = "https://api.openai.com/v1/responses"
+    else:
         return None
     try:
         import urllib.request
@@ -1212,34 +1455,77 @@ def call_ai_provider(question, service, context):
         "Do not invent documents, fees, eligibility, processing times, URLs, or department names. "
         "If a field is missing, say it is not currently available in the service database. "
         "Prefer the current application_url and official_website from the context. "
-        "Keep the answer concise, service-focused, and grounded. Use Tamil when the user question is Tamil."
+        "Keep the answer concise, service-focused, and grounded. "
+        "For a service-information question, explain the service purpose, why a citizen may use it, "
+        "who it is for, the available application route, and the official link when those facts exist in the context. "
+        "Do not answer with only the description when more relevant context fields are available. "
+        "When the requested language is English, write only in English except for official names, URLs, IDs, and menu labels. "
+        "When the requested language is Tamil, write only in Tamil except for official names, URLs, IDs, and menu labels."
     )
+    requested_language = "Tamil" if any(ch in question for ch in "தமிழ்அஆஇஈஉஊஎஏஐஒஓஔகஙசஜஞடணதநனபமயரலவழளறன") else "English"
     user_prompt = (
         f"Question: {question}\n\n"
         f"Service context:\n{context}\n\n"
+        f"Requested response language: {requested_language}.\n"
         "Return only the information requested in the question. Do not add unrelated fields or links."
     )
-    payload = json.dumps({
-        "model": cfg["model"],
-        "input": [
-            {"role": "system", "content": system_prompt},
-            {"role": "user", "content": user_prompt},
-        ],
-        "temperature": 0.2,
-    }).encode("utf-8")
-    req = urllib.request.Request(
-        "https://api.openai.com/v1/responses",
-        data=payload,
-        headers={
+    if cfg["provider"] == "ollama":
+        payload = json.dumps({
+            "model": cfg["model"],
+            "messages": [
+                {"role": "system", "content": system_prompt},
+                {"role": "user", "content": user_prompt},
+            ],
+            "stream": False,
+            "keep_alive": "10m",
+            "options": {"temperature": 0.2},
+        }).encode("utf-8")
+        headers = {"Content-Type": "application/json"}
+    elif cfg["provider"] == "gemini":
+        payload = json.dumps({
+            "systemInstruction": {"parts": [{"text": system_prompt}]},
+            "contents": [{"role": "user", "parts": [{"text": user_prompt}]}],
+            "generationConfig": {"temperature": 0.2},
+        }).encode("utf-8")
+        headers = {"Content-Type": "application/json"}
+    else:
+        payload = json.dumps({
+            "model": cfg["model"],
+            "input": [
+                {"role": "system", "content": system_prompt},
+                {"role": "user", "content": user_prompt},
+            ],
+            "temperature": 0.2,
+        }).encode("utf-8")
+        headers = {
             "Authorization": f"Bearer {cfg['api_key']}",
             "Content-Type": "application/json",
-        },
-        method="POST",
-    )
-    with urllib.request.urlopen(req, timeout=20) as resp:
-        data = json.loads(resp.read().decode("utf-8"))
+        }
+    req = urllib.request.Request(endpoint, data=payload, headers=headers, method="POST")
+    provider_timeout = cfg["timeout"] if cfg["provider"] == "ollama" else (60 if cfg["provider"] == "gemini" else 20)
+    data = None
+    max_attempts = 3 if cfg["provider"] == "gemini" else 1
+    for attempt in range(max_attempts):
+        try:
+            with urllib.request.urlopen(req, timeout=provider_timeout) as resp:
+                data = json.loads(resp.read().decode("utf-8"))
+            break
+        except urllib.error.HTTPError as exc:
+            # Gemini can briefly return overload/rate-limit responses. Retry
+            # only transient failures; invalid credentials and bad requests
+            # should immediately use the normal database fallback.
+            if cfg["provider"] != "gemini" or exc.code not in {429, 500, 502, 503, 504} or attempt == max_attempts - 1:
+                raise
+            time.sleep(2 * (attempt + 1))
     text = ""
-    if isinstance(data, dict):
+    if isinstance(data, dict) and cfg["provider"] == "ollama":
+        message = data.get("message") or {}
+        text = str(message.get("content") or data.get("response") or "")
+    elif isinstance(data, dict) and cfg["provider"] == "gemini":
+        candidates = data.get("candidates") or []
+        parts = ((candidates[0].get("content") or {}).get("parts") or []) if candidates else []
+        text = "\n".join(str(part.get("text") or "") for part in parts if part.get("text"))
+    elif isinstance(data, dict):
         if data.get("output_text"):
             text = str(data.get("output_text"))
         elif data.get("output"):
@@ -1466,6 +1752,7 @@ def service_row_to_payload(row):
     if not row:
         return None
     payload = dict(row)
+    fallback = SERVICE_GUIDANCE_FALLBACKS.get(str(payload.get("id") or ""), {})
     payload["service_label"] = service_label_for_name(payload.get("name"), payload)
     payload["service_label_note"] = {
         "Apply Online": "You can apply online, review eligibility, documents, and submit through the official portal.",
@@ -1478,10 +1765,27 @@ def service_row_to_payload(row):
     payload["paymentLink"] = payload.get("payment_url") or ""
     payload["statusLink"] = payload.get("status_url") or ""
     payload["downloadLink"] = payload.get("download_url") or ""
-    payload["documents"] = payload.get("required_documents") or ""
+    payload["documents"] = payload.get("required_documents") or payload.get("required_documents_en") or ""
+    payload["documents_en"] = payload.get("required_documents_en") or payload["documents"]
+    payload["documents_ta"] = payload.get("required_documents_ta") or ""
     payload["department"] = payload.get("department") or ""
     payload["eligibility"] = payload.get("eligibility") or ""
-    payload["application_steps"] = payload.get("application_steps") or ""
+    payload["application_steps"] = usable_guidance_value(
+        payload.get("application_steps"), payload.get("application_instructions"),
+        payload.get("navigation_steps"), payload.get("how_to_apply_en"),
+        fallback.get("application_instructions"), fallback.get("navigation_steps")
+    )
+    payload["application_steps_ta"] = usable_guidance_value(
+        payload.get("application_steps_ta"), payload.get("application_instructions_ta"),
+        payload.get("navigation_steps_ta"), payload.get("how_to_apply_ta"),
+        fallback.get("application_instructions_ta"), fallback.get("navigation_steps_ta")
+    )
+    payload["application_instructions"] = usable_guidance_value(
+        payload.get("application_instructions"), fallback.get("application_instructions")
+    )
+    payload["application_instructions_ta"] = usable_guidance_value(
+        payload.get("application_instructions_ta"), fallback.get("application_instructions_ta")
+    )
     payload["processing_time"] = payload.get("processing_time") or ""
     payload["fee"] = payload.get("fee") or ""
     payload["localBodies"] = json.loads(payload.get("local_bodies") or "[]")
@@ -1559,7 +1863,11 @@ SERVICE_EDITABLE_FIELDS = [
     "required_documents", "application_steps", "processing_time", "fee",
     "official_website", "application_url", "payment_url", "status_url",
     "download_url", "local_body", "local_bodies", "tags", "online_available",
-    "gateway_only", "status",
+    "gateway_only", "status", "navigation_steps", "navigation_steps_ta",
+    "direct_service_url", "portal_section", "portal_section_ta",
+    "application_instructions", "application_instructions_ta",
+    "application_tracking_instructions", "application_tracking_instructions_ta",
+    "navigation_verification_status", "navigation_last_verified_at",
 ]
 
 
@@ -1579,7 +1887,7 @@ def normalize_service_payload(payload):
             data[field] = normalize_json_list(value)
         elif field in {"online_available", "gateway_only"}:
             data[field] = normalize_bool(value)
-        elif field in {"official_website", "application_url", "payment_url", "status_url", "download_url"}:
+        elif field in {"official_website", "application_url", "payment_url", "status_url", "download_url", "direct_service_url"}:
             data[field] = normalize_url(value)
         else:
             data[field] = normalize_text_field(value, 2000)
@@ -1587,7 +1895,7 @@ def normalize_service_payload(payload):
 
 
 def validate_service_urls(payload):
-    for key in ("official_website", "application_url", "payment_url", "status_url", "download_url"):
+    for key in ("official_website", "application_url", "payment_url", "status_url", "download_url", "direct_service_url"):
         raw = str(payload.get(key) or "").strip()
         if not raw:
             continue
@@ -1626,6 +1934,17 @@ def build_service_row(data, existing=None):
         "tags": json.dumps(data.get("tags", normalize_json_list(existing.get("tags") or []))),
         "online_available": 1 if data.get("online_available") else 0,
         "gateway_only": 1 if data.get("gateway_only") else 0,
+        "navigation_steps": data.get("navigation_steps", existing.get("navigation_steps", "")),
+        "navigation_steps_ta": data.get("navigation_steps_ta", existing.get("navigation_steps_ta", "")),
+        "direct_service_url": data.get("direct_service_url", existing.get("direct_service_url", "")),
+        "portal_section": data.get("portal_section", existing.get("portal_section", "")),
+        "portal_section_ta": data.get("portal_section_ta", existing.get("portal_section_ta", "")),
+        "application_instructions": data.get("application_instructions", existing.get("application_instructions", "")),
+        "application_instructions_ta": data.get("application_instructions_ta", existing.get("application_instructions_ta", "")),
+        "application_tracking_instructions": data.get("application_tracking_instructions", existing.get("application_tracking_instructions", "")),
+        "application_tracking_instructions_ta": data.get("application_tracking_instructions_ta", existing.get("application_tracking_instructions_ta", "")),
+        "navigation_verification_status": data.get("navigation_verification_status", existing.get("navigation_verification_status", "needs_verification")) or "needs_verification",
+        "navigation_last_verified_at": data.get("navigation_last_verified_at", existing.get("navigation_last_verified_at", "")),
         "updated_at": now(),
     }
     if existing:
@@ -1805,6 +2124,15 @@ def lock_label(lock_method):
 
 def init_db():
     with db() as conn:
+        # Add guidance fields without changing existing service records.
+        for column in (
+            "navigation_steps", "navigation_steps_ta", "direct_service_url",
+            "portal_section", "portal_section_ta", "application_instructions",
+            "application_instructions_ta", "application_tracking_instructions",
+            "application_tracking_instructions_ta", "navigation_verification_status",
+            "navigation_last_verified_at",
+        ):
+            conn.execute(f"ALTER TABLE services ADD COLUMN IF NOT EXISTS {column} TEXT")
         ensure_admin_account(conn)
 
 
@@ -2695,6 +3023,8 @@ class GatewayHandler(BaseHTTPRequestHandler):
             if expires <= dt.datetime.now() or state_row["used_at"]:
                 return self.redirect("/?auth=google_state_expired")
             conn.execute("UPDATE oauth_states SET used_at=? WHERE state_hash=?", (now(), state_hash))
+        profile = {}
+        oauth_stage = "token exchange"
         try:
             token_data = urlencode({
                 "code": code,
@@ -2708,21 +3038,46 @@ class GatewayHandler(BaseHTTPRequestHandler):
                 token_payload = json.loads(resp.read().decode("utf-8"))
             access_token = token_payload.get("access_token") or ""
             id_token = token_payload.get("id_token") or ""
-            if not access_token and not id_token:
+            if not access_token:
                 return self.redirect("/?auth=google_invalid")
+            oauth_stage = "Google user profile"
             userinfo_req = urllib.request.Request(
                 GOOGLE_USERINFO_ENDPOINT,
                 headers={"Authorization": f"Bearer {access_token}"},
                 method="GET",
             )
-            with urllib.request.urlopen(userinfo_req, timeout=20) as resp:
-                profile = json.loads(resp.read().decode("utf-8"))
-        except Exception:
+            try:
+                with urllib.request.urlopen(userinfo_req, timeout=20) as resp:
+                    profile = json.loads(resp.read().decode("utf-8"))
+            except Exception as profile_exc:
+                # Some Google responses reject the userinfo token while still returning
+                # a valid ID token. Verify that ID token through Google's tokeninfo endpoint.
+                if not id_token or getattr(profile_exc, "code", None) != 401:
+                    raise
+                oauth_stage = "Google ID-token verification"
+                tokeninfo_url = GOOGLE_TOKENINFO_ENDPOINT + "?id_token=" + quote(id_token, safe="")
+                tokeninfo_req = urllib.request.Request(tokeninfo_url, method="GET")
+                with urllib.request.urlopen(tokeninfo_req, timeout=20) as resp:
+                    profile = json.loads(resp.read().decode("utf-8"))
+                if profile.get("aud") != google_client_id():
+                    raise ValueError("Google ID token audience did not match the configured client")
+        except Exception as exc:
+            # Keep the browser message generic, but expose only Google's safe error code/description locally.
+            detail = str(exc)
+            body_reader = getattr(exc, "read", None)
+            if callable(body_reader):
+                try:
+                    provider_body = json.loads(body_reader().decode("utf-8"))
+                    detail = provider_body.get("error_description") or provider_body.get("error") or detail
+                except Exception:
+                    pass
+            print(f"Google OAuth callback failed during {oauth_stage}: {type(exc).__name__}: {detail}")
             return self.redirect("/?auth=google_failed")
         email = (profile.get("email") or "").strip().lower()
         name = (profile.get("name") or profile.get("given_name") or email.split("@")[0] or "Google User").strip()
         sub = (profile.get("sub") or "").strip()
-        verified = bool(profile.get("email_verified"))
+        verified_value = profile.get("email_verified")
+        verified = verified_value is True or str(verified_value).strip().lower() == "true"
         if not email or not verified:
             return self.redirect("/?auth=google_missing_email")
         mode = (state_row.get("redirect_to") or "login").strip().lower()
@@ -3012,12 +3367,20 @@ class GatewayHandler(BaseHTTPRequestHandler):
                     id, name, category, description, department, eligibility, required_documents,
                     application_steps, processing_time, fee, application_url, official_website,
                     payment_url, status_url, download_url, local_body, local_bodies, status,
-                    tags, online_available, gateway_only, created_at, updated_at
+                    tags, online_available, gateway_only, navigation_steps, navigation_steps_ta,
+                    direct_service_url, portal_section, portal_section_ta, application_instructions,
+                    application_instructions_ta, application_tracking_instructions,
+                    application_tracking_instructions_ta, navigation_verification_status,
+                    navigation_last_verified_at, created_at, updated_at
                 ) VALUES (
                     :id, :name, :category, :description, :department, :eligibility, :required_documents,
                     :application_steps, :processing_time, :fee, :application_url, :official_website,
                     :payment_url, :status_url, :download_url, :local_body, :local_bodies, :status,
-                    :tags, :online_available, :gateway_only, :created_at, :updated_at
+                    :tags, :online_available, :gateway_only, :navigation_steps, :navigation_steps_ta,
+                    :direct_service_url, :portal_section, :portal_section_ta, :application_instructions,
+                    :application_instructions_ta, :application_tracking_instructions,
+                    :application_tracking_instructions_ta, :navigation_verification_status,
+                    :navigation_last_verified_at, :created_at, :updated_at
                 )
                 """,
                 payload_row,
@@ -3093,6 +3456,17 @@ class GatewayHandler(BaseHTTPRequestHandler):
                     tags=:tags,
                     online_available=:online_available,
                     gateway_only=:gateway_only,
+                    navigation_steps=:navigation_steps,
+                    navigation_steps_ta=:navigation_steps_ta,
+                    direct_service_url=:direct_service_url,
+                    portal_section=:portal_section,
+                    portal_section_ta=:portal_section_ta,
+                    application_instructions=:application_instructions,
+                    application_instructions_ta=:application_instructions_ta,
+                    application_tracking_instructions=:application_tracking_instructions,
+                    application_tracking_instructions_ta=:application_tracking_instructions_ta,
+                    navigation_verification_status=:navigation_verification_status,
+                    navigation_last_verified_at=:navigation_last_verified_at,
                     updated_at=:updated_at
                 WHERE id=:id
                 """,
@@ -3294,10 +3668,16 @@ class GatewayHandler(BaseHTTPRequestHandler):
             if context_service_id and not exact_matches and is_generic_follow_up(question):
                 with db() as conn:
                     context_row = conn.execute("SELECT * FROM services WHERE id=?", (context_service_id,)).fetchone()
-                if context_row:
+                # Conversation context is valid only for a true follow-up.
+                # A new service name/topic (for example "electric bill") must
+                # never inherit the previous service (for example Sewer).
+                if context_row and context_service_matches_question(question, dict(context_row)):
                     matches = [dict(context_row)]
+                else:
+                    context_row = None
             if not exact_matches and not context_row:
                 matches = [item for item in matches if service_identity_matches(question, item)]
+            matches = narrow_service_matches(question, matches)
         except Exception:
             return {"error": "AI service is temporarily unavailable. Please try again or use the service search."}, 500
         intent = ai_intent(question)
@@ -3348,13 +3728,39 @@ class GatewayHandler(BaseHTTPRequestHandler):
                 "provider": "database",
             }, 200
         service = service_summary(matches[0])
-        context = build_ai_context(service, question)
+        service["confidence"] = ai_confidence(question, service, matches)
+        direct_database_answer = ""
+        if intent == "application_process":
+            # Keep the exact stored steps as a safe fallback, but allow the
+            # configured local model to explain them first.
+            direct_database_answer = application_guidance_answer(service, language)
+        context = build_ai_context(service, question, language)
+        provider_cfg = ai_provider_config()
+        provider_error = None
+        provider_enabled = provider_cfg["provider"] == "ollama" or (
+            provider_cfg["provider"] == "gemini" and bool(provider_cfg["api_key"])
+        ) or (
+            bool(provider_cfg["api_key"]) and provider_cfg["provider"] == "openai"
+        )
+        if not provider_enabled:
+            reason = "missing API key" if not provider_cfg["api_key"] else f"unsupported provider {provider_cfg['provider']}"
+            self.log_message("AI provider skipped; using database fallback (%s)", reason)
         try:
             provider_answer = call_ai_provider(question, service, context)
-        except Exception:
+            if provider_enabled and not provider_answer:
+                self.log_message("AI provider returned no answer; using database fallback")
+        except Exception as exc:
+            # Log only safe exception metadata. Never include the Authorization
+            # header, request body, or any environment-variable value.
+            code = getattr(exc, "code", None)
+            reason = getattr(exc, "reason", None)
+            detail = f"HTTP {code}" if code else type(exc).__name__
+            if reason:
+                detail = f"{detail}: {str(reason)[:160]}"
+            self.log_message("AI provider failed; using database fallback (%s)", detail)
+            provider_error = detail
             provider_answer = None
-        answer = provider_answer or answer_from_service(question, service, language)
-        service["confidence"] = ai_confidence(question, service, matches)
+        answer = provider_answer or direct_database_answer or answer_from_service(question, service, language)
         return {
             "success": True,
             "answer": answer,
@@ -3365,7 +3771,12 @@ class GatewayHandler(BaseHTTPRequestHandler):
             "matches": [service],
             "requires_clarification": False,
             "context": context,
-            "provider": "openai" if provider_answer else "database",
+            "provider": provider_cfg["provider"] if provider_answer else "database",
+            "backend_revision": BACKEND_REVISION,
+            "provider_attempted": provider_enabled,
+            "ai_failed": bool(provider_enabled and not provider_answer),
+            "guidance_source": "service_record" if direct_database_answer else "retrieval_context",
+            **({"provider_error": provider_error} if provider_error else {}),
         }, 200
 
     def ai_search(self):

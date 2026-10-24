@@ -1,0 +1,14 @@
+Local Government Assistant Services Directory Export
+Generated: 2026-10-20
+Total records retrieved: 213
+Exported records: 213
+Missing or invalid official links: 0
+Missing department names: 0
+Missing descriptions: 0
+Suspected duplicate-name groups: 2
+
+No records were deleted, merged, or modified during export.
+
+Suspected duplicates:
+- trade license: applications-trade-license, trade-business-trade-license
+- village maps: property-land-village-maps, public-records-village-maps

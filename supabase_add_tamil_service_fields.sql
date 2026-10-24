@@ -21,6 +21,19 @@ ALTER TABLE services ADD COLUMN IF NOT EXISTS fee_ta TEXT;
 ALTER TABLE services ADD COLUMN IF NOT EXISTS status_en TEXT;
 ALTER TABLE services ADD COLUMN IF NOT EXISTS status_ta TEXT;
 
+-- Service-specific navigation guidance. Empty values are intentionally unverified.
+ALTER TABLE services ADD COLUMN IF NOT EXISTS navigation_steps TEXT;
+ALTER TABLE services ADD COLUMN IF NOT EXISTS navigation_steps_ta TEXT;
+ALTER TABLE services ADD COLUMN IF NOT EXISTS direct_service_url TEXT;
+ALTER TABLE services ADD COLUMN IF NOT EXISTS portal_section TEXT;
+ALTER TABLE services ADD COLUMN IF NOT EXISTS portal_section_ta TEXT;
+ALTER TABLE services ADD COLUMN IF NOT EXISTS application_instructions TEXT;
+ALTER TABLE services ADD COLUMN IF NOT EXISTS application_instructions_ta TEXT;
+ALTER TABLE services ADD COLUMN IF NOT EXISTS application_tracking_instructions TEXT;
+ALTER TABLE services ADD COLUMN IF NOT EXISTS application_tracking_instructions_ta TEXT;
+ALTER TABLE services ADD COLUMN IF NOT EXISTS navigation_verification_status TEXT DEFAULT 'needs_verification';
+ALTER TABLE services ADD COLUMN IF NOT EXISTS navigation_last_verified_at TEXT;
+
 -- Preserve the current English values as the explicit English source.
 UPDATE services SET
   name_en = COALESCE(name_en, name),

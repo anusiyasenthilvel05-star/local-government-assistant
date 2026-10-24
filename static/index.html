@@ -113,6 +113,7 @@
             <div class="password-wrap"><input id="loginPassword" type="password" autocomplete="new-password" autocapitalize="off" spellcheck="false"><button type="button" data-toggle-password="loginPassword" data-i18n="password.show">Show</button></div>
           </label>
           <button type="button" class="primary wide" id="loginButton" data-i18n="login">Login</button>
+          <p id="loginStatus" class="meta" role="status" aria-live="polite" hidden></p>
           <button type="button" class="ghost wide" id="googleLoginButton">Login with Google</button>
           <button type="button" class="ghost wide" id="forgotPasswordButton">Forgot Password?</button>
         </div>
@@ -372,7 +373,7 @@
     </div>
     <div class="ai-log" id="aiLog"></div>
     <div class="ai-input">
-      <button class="mic" id="aiMicButton">🎙</button>
+      <button class="mic" id="aiMicButton" type="button" aria-label="Start voice input" title="Start voice input" aria-pressed="false">🎙</button>
       <input id="aiText" placeholder="Ask about water connection, Chitta, birth certificate...">
       <button class="primary" id="aiAskButton">Ask</button>
     </div>

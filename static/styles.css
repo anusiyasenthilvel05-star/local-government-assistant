@@ -942,6 +942,12 @@ textarea {
   color: #fff;
 }
 
+.mic.is-listening {
+  background: #b42318;
+  color: #fff;
+  box-shadow: 0 0 0 3px rgba(180, 35, 24, .18);
+}
+
 dialog {
   border: 0;
   border-radius: var(--radius);
@@ -1177,6 +1183,30 @@ body.dark .service-warning {
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 10px;
   margin-top: 14px;
+}
+
+.service-guidance {
+  margin-top: 16px;
+}
+
+.service-guidance details {
+  margin-top: 12px;
+  padding-top: 10px;
+  border-top: 1px solid var(--line);
+}
+
+.service-guidance summary {
+  cursor: pointer;
+  font-weight: 700;
+}
+
+.service-guidance ol {
+  margin: 10px 0 0 20px;
+  padding: 0;
+}
+
+.service-guidance li + li {
+  margin-top: 7px;
 }
 
 .no-link {
@@ -1465,6 +1495,37 @@ body.dark .badge.warn {
   background: #fff;
   color: var(--ink);
   line-height: 1.45;
+}
+
+.ai-bubble:not(.user) {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+}
+
+.ai-answer-text {
+  flex: 1;
+  min-width: 0;
+}
+
+.ai-speak-button {
+  flex: 0 0 34px;
+  width: 34px;
+  height: 34px;
+  padding: 0;
+  display: inline-grid;
+  place-items: center;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: #fff;
+  color: var(--ink);
+  cursor: pointer;
+}
+
+.ai-speak-button:hover,
+.ai-speak-button.is-speaking {
+  background: var(--accent);
+  color: #fff;
 }
 
 .ai-bubble.user {
