@@ -1,0 +1,28 @@
+[build]
+  publish = "."
+
+# The pages live in /static, so map the clean URLs the app uses to those files.
+[[redirects]]
+  from = "/"
+  to = "/static/index.html"
+  status = 200
+
+[[redirects]]
+  from = "/app"
+  to = "/static/index.html"
+  status = 200
+
+[[redirects]]
+  from = "/admin/login"
+  to = "/static/admin-login.html"
+  status = 200
+
+[[redirects]]
+  from = "/admin"
+  to = "/static/admin.html"
+  status = 200
+
+[[redirects]]
+  from = "/reset-password"
+  to = "/static/reset-password.html"
+  status = 200
