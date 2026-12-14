@@ -20,6 +20,7 @@ ALTER TABLE services ADD COLUMN IF NOT EXISTS fee_en TEXT;
 ALTER TABLE services ADD COLUMN IF NOT EXISTS fee_ta TEXT;
 ALTER TABLE services ADD COLUMN IF NOT EXISTS status_en TEXT;
 ALTER TABLE services ADD COLUMN IF NOT EXISTS status_ta TEXT;
+ALTER TABLE services ADD COLUMN IF NOT EXISTS service_status_text TEXT DEFAULT '';
 
 -- Service-specific navigation guidance. Empty values are intentionally unverified.
 ALTER TABLE services ADD COLUMN IF NOT EXISTS navigation_steps TEXT;

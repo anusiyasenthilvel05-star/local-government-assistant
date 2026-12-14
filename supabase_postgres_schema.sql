@@ -34,6 +34,7 @@ CREATE TABLE IF NOT EXISTS services (
     local_body TEXT DEFAULT '',
     local_bodies TEXT DEFAULT '[]',
     status TEXT DEFAULT 'active',
+    service_status_text TEXT DEFAULT '',
     tags TEXT DEFAULT '[]',
     online_available INTEGER DEFAULT 0,
     gateway_only INTEGER DEFAULT 1,

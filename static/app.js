@@ -851,7 +851,8 @@ function serviceLabelLine(service) {
     "Information/Search Only": "தகவல் / தேடல் மட்டும்",
     "Offline/Office Visit": "நேரில் அலுவலகத்தை அணுகவும்"
   })[label] || label : label;
-  return `<p class="service-label">${serviceLabelIcon(label)} ${esc(translated)}</p>`;
+  const color = service.service_label_color || "green";
+  return `<p class="service-label service-label-${esc(color)}">${esc(translated)}</p>`;
 }
 
 function localizedService(service, field, fallback = "") {
@@ -920,6 +921,7 @@ function tamilCategoryDescription(value) {
     public_records: "அதிகாரப்பூர்வ ஆதாரங்களில் இருந்து பதிவேடுகள், வரைபடங்கள், தீர்மானங்கள் மற்றும் சொத்து பதிவுகள்.",
     emergency_services: "அதிகாரப்பூர்வ அவசர மற்றும் அத்தியாவசிய பொது சேவை தகவல்கள்.",
     public_utilities: "பொது கழிப்பறைகள், பூங்காக்கள், மண்டபங்கள், சந்தைகள், நூலகங்கள் மற்றும் பிற வசதிகள்.",
+    "electricity / utility services": "மின் கட்டண நிலை, செலுத்துதல் மற்றும் பிற அதிகாரப்பூர்வ பயன்பாட்டு சேவைத் தகவல்கள்.",
     transparency: "RTI, வரவு செலவு, தணிக்கை, டெண்டர்கள், குடிமக்கள் சாசனம் மற்றும் காலக்கெடுக்கள்."
   })[String(value || "").toLowerCase()] || "அதிகாரப்பூர்வ அரசு சேவைகள் மற்றும் தொடர்புடைய வழிகாட்டுதல் தகவல்கள்.";
 }
@@ -1386,7 +1388,7 @@ function renderFeedback() {
         <label>Related service<input name="serviceName" placeholder="Optional: service name"></label>
         <label class="full">Message<textarea name="message" placeholder="Explain the issue clearly"></textarea></label>
       </div>
-      <button class="primary" type="submit">Submit feedback</button>
+      <button class="primary" type="submit">Submit</button>
     </form>
 
     <div class="panel">
@@ -1397,7 +1399,7 @@ function renderFeedback() {
           ${myReports.map(report => `
             <div class="item">
               <div class="item-head">
-                <h3>${esc(report.service_name_snapshot || report.service_id || "Service")}</h3>
+                <h3>${esc(report.service_name || report.service_name_snapshot || report.service_id || "Service")}</h3>
                 <span class="badge">${esc(report.status || "pending")}</span>
               </div>
               <p><b>Reported URL:</b> ${esc(report.reported_url || "Not recorded")}</p>
@@ -1446,44 +1448,22 @@ const statusText = !configured
         <p>${esc(user.email || "")}</p>
       </div>
     </div>
-    <div class="settings-grid">
-      <div class="panel settings-card">
-        <span class="card-kicker">Notifications</span>
-        <strong>Manage preferences</strong>
-        <p>Service updates, broken-link replies, and important alerts.</p>
-      </div>
-      <div class="panel settings-card">
-        <span class="card-kicker">Security & Locks</span>
-        <strong>Lock status: ${esc(statusText)}${configured ? ' <span class="badge good">Saved</span>' : ""}</strong>
-        <p>Create a PIN or pattern, then choose which pages to protect.</p>
-      </div>
-    </div>
-
-    <div class="grid two settings-detail-grid">
-      <div class="panel">
-        <h2>Notifications</h2>
-        <div class="policy-list stack">
-          <label><input type="checkbox" id="settingServiceUpdates" ${settings.notifications?.service_updates ? "checked" : ""}> Service Updates</label>
-          <label><input type="checkbox" id="settingBrokenLinks" ${settings.notifications?.broken_link_updates ? "checked" : ""}> Broken-Link Report Updates</label>
-          <label><input type="checkbox" id="settingImportantAlerts" ${settings.notifications?.important_alerts ? "checked" : ""}> Important Service Alerts</label>
-        </div>
-      </div>
-
-      <div class="panel">
-        <h2>Security & Locks</h2>
-        <p class="meta">Current status: <strong>${esc(statusText)}</strong></p>
-        <div class="row-actions" style="margin-top:12px">
-          <button type="button" class="primary" id="setPinButton">Set PIN</button>
-        </div>
-        <label style="margin-top:14px">Unlock timeout (minutes)
-          <input id="unlockTimeoutMinutes" type="number" min="5" max="240" value="${esc(settings.security?.unlock_timeout_minutes || 20)}">
-        </label>
+    <div class="panel settings-card settings-security-summary">
+      <span class="card-kicker">Security & Locks</span>
+      <strong>Lock status: ${esc(statusText)}${configured ? ' <span class="badge good">Saved</span>' : ""}</strong>
+      <p>Protect private profile, account, document, bookmark, and recent-activity pages with a PIN or pattern.</p>
+      <div class="row-actions">
+        <button type="button" class="primary" id="setPinButton">Set PIN</button>
+        <button type="button" class="ghost" id="openSecurityDialogButton">Change Lock</button>
       </div>
     </div>
 
     <div class="panel">
-      <h2>Protected Modules</h2>
-      <p class="meta">These pages will ask for PIN / pattern after you save settings (only if a lock is already saved).</p>
+      <div class="section-title">
+        <div><span class="card-kicker">Access Control</span><h2>Protected Modules</h2></div>
+        <span class="badge">${modules.length} modules</span>
+      </div>
+      <p class="meta">Choose which private pages require your saved lock.</p>
       <div class="policy-list stack protected-modules-list">
         ${modules.map(([id, label]) => `
           <label>
@@ -1493,6 +1473,9 @@ const statusText = !configured
           </label>
         `).join("")}
       </div>
+      <label style="margin-top:14px">Unlock timeout (minutes)
+        <input id="unlockTimeoutMinutes" type="number" min="5" max="240" value="${esc(settings.security?.unlock_timeout_minutes || 20)}">
+      </label>
       <div class="row-actions">
         <button class="primary" id="saveSettingsButton">Save Settings</button>
       </div>
@@ -1501,23 +1484,21 @@ const statusText = !configured
     <div class="panel">
       <h2>Lock Actions</h2>
       <p>Change your PIN/pattern, or disable the lock completely.</p>
-      <div class="row-actions">
-        <button class="secondary" id="openSecurityDialogButton">Change Lock</button>
-        <button class="ghost" id="disableSecurityButton">Disable Lock</button>
-      </div>
+      <div class="row-actions"><button class="ghost" id="disableSecurityButton">Disable Lock</button></div>
     </div>
   `;
 }
 function guidanceSteps(value) {
   if (!value) return [];
-  if (Array.isArray(value)) return value.map(item => String(item || '').trim()).filter(Boolean);
+  const normalizeLineBreaks = item => String(item || '').replace(/\\n/g, '\n').trim();
+  if (Array.isArray(value)) return value.map(normalizeLineBreaks).filter(Boolean);
   try {
     const parsed = JSON.parse(value);
-    if (Array.isArray(parsed)) return parsed.map(item => String(item || '').trim()).filter(Boolean);
+    if (Array.isArray(parsed)) return parsed.map(normalizeLineBreaks).filter(Boolean);
   } catch (_) {
     // Admin guidance is stored as one step per line for easy editing.
   }
-  return String(value).split(/\r?\n/).map(item => item.replace(/^\s*(?:\d+[.)]|[-*])\s*/, '').trim()).filter(Boolean);
+  return String(value).replace(/\\n/g, '\n').split(/\r?\n/).map(item => item.replace(/^\s*(?:\d+[.)]|[-*])\s*/, '').trim()).filter(Boolean);
 }
 
 function guidanceField(service, field) {
@@ -2064,6 +2045,17 @@ function openFeedback(type, serviceId = "") {
   document.getElementById("feedbackMessage").value = "";
   document.getElementById("feedbackDialog").showModal();
   translateRenderedUi();
+}
+
+function serviceIdForName(name) {
+  const wanted = String(name || "").trim().toLowerCase();
+  if (!wanted) return "";
+  const normalize = value => String(value || "").toLowerCase().replace(/[^a-z0-9\u0b80-\u0bff]+/g, " ").trim();
+  const alias = value => normalize(value).replace(/\b(aadhar|adhar)\b/g, "aadhaar");
+  const wantedAlias = alias(wanted);
+  const service = (state.data.services || []).find(item => alias(item.name) === wantedAlias)
+    || (state.data.services || []).find(item => alias(item.name).includes(wantedAlias) || wantedAlias.includes(alias(item.name)));
+  return service?.id || "";
 }
 
 function toast(message) {
@@ -3202,6 +3194,8 @@ document.addEventListener("submit", async event => {
         method: "POST",
         body: JSON.stringify({
           type: payload.type,
+          serviceId: serviceIdForName(payload.serviceName),
+          serviceName: payload.serviceName,
           message: `${payload.serviceName ? `Service: ${payload.serviceName}\n` : ""}${payload.message || ""}`
         })
       });

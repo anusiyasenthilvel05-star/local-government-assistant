@@ -39,7 +39,7 @@ def set_cell_margins(cell, top=100, start=120, bottom=100, end=120):
         node.set(qn("w:type"), "dxa")
 
 
-def set_table_borders(table, color="B7B7B7", size="6"):
+def set_table_borders(table, color="000000", size="6"):
     tbl = table._tbl
     tbl_pr = tbl.tblPr
     borders = tbl_pr.first_child_found_in("w:tblBorders")
@@ -142,6 +142,8 @@ def add_heading(text, level=1):
     p.paragraph_format.space_before = Pt(12 if level == 1 else 8)
     p.paragraph_format.space_after = Pt(6)
     p.paragraph_format.line_spacing = 1.5
+    for run in p.runs:
+        set_run_font(run, size=16 if level == 1 else 14, bold=True, color="000000")
     return p
 
 
@@ -156,8 +158,7 @@ def add_table(headers, rows, widths=None):
         p = hdr[i].paragraphs[0]
         set_para(p, align=WD_ALIGN_PARAGRAPH.CENTER, after=0, line=1.0)
         r = p.add_run(h)
-        set_run_font(r, size=12, bold=True, color="FFFFFF")
-        set_cell_shading(hdr[i], "1F4E78")
+        set_run_font(r, size=12, bold=True, color="000000")
         hdr[i].vertical_alignment = WD_CELL_VERTICAL_ALIGNMENT.CENTER
         set_cell_margins(hdr[i])
     for row_index, row in enumerate(rows):
@@ -168,8 +169,6 @@ def add_table(headers, rows, widths=None):
             set_para(p, align=WD_ALIGN_PARAGRAPH.LEFT, after=0, line=1.0)
             r = p.add_run(str(value))
             set_run_font(r, size=11)
-            if row_index % 2:
-                set_cell_shading(cells[i], "F2F6F9")
             cells[i].vertical_alignment = WD_CELL_VERTICAL_ALIGNMENT.CENTER
             set_cell_margins(cells[i])
     if widths:
@@ -182,6 +181,25 @@ def add_table(headers, rows, widths=None):
 
 def page_break():
     doc.add_page_break()
+
+
+def add_figure_placeholder(caption, instruction, lines=4):
+    """Reserve a clearly labelled monochrome space for a student-supplied figure."""
+    p = doc.add_paragraph()
+    set_para(p, align=WD_ALIGN_PARAGRAPH.CENTER, before=8, after=4, line=1.0)
+    r = p.add_run(caption)
+    set_run_font(r, size=12, bold=True)
+    box = doc.add_table(rows=1, cols=1)
+    box.alignment = WD_TABLE_ALIGNMENT.CENTER
+    set_table_borders(box, color="000000", size="8")
+    cell = box.cell(0, 0)
+    cell.text = ""
+    set_cell_margins(cell, top=120, start=140, bottom=120, end=140)
+    p = cell.paragraphs[0]
+    set_para(p, align=WD_ALIGN_PARAGRAPH.CENTER, after=0, line=1.0)
+    r = p.add_run(instruction + "\n" + ("\n" * lines))
+    set_run_font(r, size=12, bold=False)
+    doc.add_paragraph().paragraph_format.space_after = Pt(4)
 
 
 def set_document_defaults():
@@ -211,8 +229,6 @@ def set_document_defaults():
     footer = sec.footer.paragraphs[0]
     footer.alignment = WD_ALIGN_PARAGRAPH.CENTER
     set_para(footer, align=WD_ALIGN_PARAGRAPH.CENTER, after=0, line=1.0)
-    r = footer.add_run("Government Services Directory | Page ")
-    set_run_font(r, size=10)
     add_field(footer, "PAGE")
 
 
@@ -221,11 +237,11 @@ set_document_defaults()
 # Title page
 p = doc.add_paragraph()
 set_para(p, align=WD_ALIGN_PARAGRAPH.CENTER, after=18, line=1.5)
-r = p.add_run("GOVERNMENT SERVICES DIRECTORY")
-set_run_font(r, size=22, bold=True)
+r = p.add_run("AN INTELLIGENT DIGITAL PLATFORM FOR DISCOVERING OFFICIAL LOCAL GOVERNMENT SERVICES, GUIDANCE, AND CITIZEN SUPPORT")
+set_run_font(r, size=20, bold=True)
 p = doc.add_paragraph()
 set_para(p, align=WD_ALIGN_PARAGRAPH.CENTER, after=24)
-r = p.add_run("An Intelligent Digital Platform for Discovering Official Local Government Services, Guidance, and Citizen Support")
+r = p.add_run("MCA MINI / MAJOR PROJECT REPORT")
 set_run_font(r, size=16, bold=True)
 for text in [
     "A Project Report",
@@ -316,7 +332,7 @@ add_table(["Abbreviation", "Meaning"], [
 page_break()
 
 # Chapter 1
-add_heading("CHAPTER 1  INTRODUCTION", 1)
+add_heading("CHAPTER I  INTRODUCTION", 1)
 add_heading("1.1 Background", 2)
 add_para("Digital government services are increasingly distributed across department portals, state-level e-governance systems, municipal websites, local-body pages, and official information resources. A citizen may know that an income certificate, birth certificate, property-tax service, land-record service, or welfare scheme exists, but still need to identify the responsible authority, the correct portal, the documents to prepare, and the steps required to reach the relevant online or offline process. A directory that organises these discovery tasks can reduce unnecessary searching while still directing citizens to the authoritative government source.")
 add_para("The Government Services Directory is an academic web application that addresses this discovery and guidance problem for Tamil Nadu local-government services. Its central principle is that the application provides information and navigation support, whereas the official government website remains responsible for the actual application, payment, certificate, record, or transaction. This boundary is expressed in the project README and in the user interface policy messages.")
@@ -338,21 +354,23 @@ add_bullets([
 add_para("The directory, service details, authentication, user-scoped features, administration, voice-search code, and AI endpoint are implemented in the inspected repository. Complete official-link verification, live deployment verification, live row-level-security verification, and exhaustive Tamil content quality remain subject to confirmation.")
 add_heading("1.5 Scope", 2)
 add_para("The scope includes Tamil Nadu local-government service discovery, catalog search, service-detail presentation, bilingual content fields, official-link navigation, authenticated convenience functions, admin maintenance, and optional guidance features. The scope does not include direct government application submission, payment processing, issuance of certificates, automatic official-portal login, CAPTCHA or OTP automation, or automatic government-record retrieval.")
-add_heading("1.6 Intended Users", 2)
+add_heading("1.6 Organization Profile", 2)
+add_para("This project was not developed for a specific company or external organisation. It is an academic MCA mini/major project developed as a Government Services Directory and citizen-support application. Institutional details and student information are intentionally retained as placeholders on the title and certification pages until confirmed by the department.")
+add_heading("1.7 Intended Users", 2)
 add_bullets([
     "Visitors who need to browse or search for an official service.",
     "Registered citizens who want saved services, recent visits, feedback, and form-assist information.",
     "Administrators who maintain service records and review broken-link reports and feedback.",
     "Academic evaluators who need a demonstrable example of a database-backed e-governance information system.",
 ])
-add_heading("1.7 Benefits", 2)
+add_heading("1.8 Benefits", 2)
 add_para("The likely benefits are improved discoverability, reduced search effort, a clearer separation between information and transactions, and a reusable structure for future service updates. These are design benefits; the repository does not contain a measured citizen-adoption study or a validated social-impact survey. The application also provides an educational example of integrating a browser interface, relational database, authentication, role-based administration, and optional AI retrieval.")
-add_heading("1.8 Chapter Organisation", 2)
+add_heading("1.9 Chapter Organisation", 2)
 add_para("Chapter 1 introduces the problem and objectives. Chapter 2 reviews related e-governance and service-discovery approaches. Chapter 3 analyses requirements and feasibility. Chapter 4 explains system design, architecture, actors, data flow, and database entities. Chapter 5 describes implementation modules and technology choices. Chapter 6 presents testing, observed results, limitations, and evaluation. Chapter 7 concludes the report and proposes future improvements. References and appendices provide sources, demonstration steps, requirements, database-field notes, and test summaries.")
 page_break()
 
 # Chapter 2
-add_heading("CHAPTER 2  LITERATURE SURVEY AND EXISTING SYSTEMS", 1)
+add_heading("CHAPTER II  LITERATURE REVIEW", 1)
 add_heading("2.1 Relevance of Existing Systems", 2)
 add_para("Reviewing government portals and service-discovery systems is relevant because the project does not replace those systems. It organises access to them. Official portals provide the authoritative transaction context, while a directory can improve discovery, classification, and user orientation. The distinction is important: a portal homepage, a direct service page, an application form, and a payment or login page are different destinations and should not be described as interchangeable.")
 add_heading("2.2 Government Department Websites", 2)
@@ -381,7 +399,7 @@ add_para("Existing government systems provide authoritative transactions, while 
 page_break()
 
 # Chapter 3
-add_heading("CHAPTER 3  REQUIREMENTS ANALYSIS AND FEASIBILITY STUDY", 1)
+add_heading("CHAPTER III  SYSTEM ANALYSIS / PROBLEM DEFINITION", 1)
 add_heading("3.1 Requirement Analysis Approach", 2)
 add_para("The repository shows an iterative implementation approach rather than a formally documented named methodology. Features were added around an existing service directory: catalog loading, authentication, private user modules, administration, bilingual fields, guidance import, navigation research, and AI assistance. This report describes that actual evidence instead of claiming a formal Agile, Waterfall, or Scrum process that was not documented.")
 add_heading("3.2 Functional Requirements", 2)
@@ -440,17 +458,15 @@ add_para("The gateway boundary is ethically important: it does not impersonate a
 page_break()
 
 # Chapter 4
-add_heading("CHAPTER 4  SYSTEM DESIGN", 1)
+add_heading("CHAPTER IV  SYSTEM DESIGN / METHODOLOGY", 1)
 add_heading("4.1 Design Overview", 2)
 add_para("The design separates presentation, request routing, authentication, persistent data, optional external providers, and official government destinations. The browser is responsible for display and interaction. The Python server is responsible for credentials, session validation, authorization, database access, and provider calls. The database is the source of truth for service records and user-owned gateway data.")
 add_heading("4.2 System Architecture", 2)
 add_para("Figure 4.1 describes the verified architecture. The browser loads static HTML, CSS, and JavaScript. Same-origin fetch requests reach GatewayHandler in server.py. The server uses psycopg and DATABASE_URL to access PostgreSQL/Supabase. Optional integrations include Google OAuth, SMTP, OpenAI Responses API, official-domain web search, and browser-native APIs.")
-add_para("Figure 4.1  Verified system architecture")
-add_para("Browser → index.html / app.js → server.py GatewayHandler → PostgreSQL services and user tables → JSON response → browser rendering. Optional branches: Google OAuth, SMTP reset email, OpenAI Responses API, official web search, Web Speech API, and official government links.", align=WD_ALIGN_PARAGRAPH.CENTER)
+add_figure_placeholder("Figure 4.1  System Architecture", "Insert the verified system architecture diagram here: Browser → Frontend → Python server → PostgreSQL/Supabase → External providers and official portals.", lines=5)
 add_heading("4.3 Data Flow", 2)
 add_para("For public service discovery, the browser requests bootstrap data, the server selects services, maps rows to a safe public payload, and returns JSON. For a private request, the server first reads the HttpOnly session cookie, obtains the user record, checks authorization or vault requirements, executes a user-scoped query, and returns only permitted data. For an admin change, the server validates URLs and fields, checks the role, updates the service row, and returns a refreshed representation.")
-add_para("Figure 4.2  Service discovery and response data flow")
-add_para("User query or click → browser state/event handler → same-origin JSON route → session and role check where required → parameterized SQL query → service/user result mapping → UTF-8 JSON → render function → visible page or dialog.", align=WD_ALIGN_PARAGRAPH.CENTER)
+add_figure_placeholder("Figure 4.2  Service Discovery and Response Data Flow", "Insert the data-flow diagram here: User action → Frontend event → API route → Database query → JSON response → UI rendering.", lines=5)
 add_heading("4.4 Actors and Use Cases", 2)
 add_table(["Actor", "Primary use cases"], [
     ("Visitor", "Open home page, browse services, search, filter, read details, open official links, use supported voice search"),
@@ -459,8 +475,7 @@ add_table(["Actor", "Primary use cases"], [
     ("External official portal", "Receives the citizen after the gateway opens the stored official URL; completes the real transaction"),
 ])
 add_heading("4.5 Conceptual Entity Relationship View", 2)
-add_para("Figure 4.3  Conceptual entity relationship view")
-add_para("USERS 1──N SESSIONS; USERS 1──1 PROFILE_VAULT; USERS 1──1 USER_SETTINGS; USERS 1──1 VAULT_SECURITY; USERS 1──N BOOKMARKS N──1 SERVICES; USERS 1──N RECENT_VISITS N──1 SERVICES; USERS 1──N FEEDBACK; USERS 1──N BROKEN_LINK_REPORTS; SERVICES 1──N SERVICE_LINK_HISTORY; USERS 1──N PORTAL_ACCOUNTS; USERS 1──N DOCUMENT_CHECKLIST.", align=WD_ALIGN_PARAGRAPH.CENTER)
+add_figure_placeholder("Figure 4.3  Conceptual Entity Relationship Diagram", "Insert the ER diagram here showing users, services, sessions, bookmarks, recent visits, feedback, profile vault, settings, documents, and reports.", lines=5)
 add_heading("4.6 Database Design", 2)
 add_table(["Entity", "Key", "Purpose"], [
     ("users", "id; unique email", "Gateway identity, password hash, role, Google provider metadata"),
@@ -481,17 +496,20 @@ add_para("The database stores gateway catalog and support data, not government a
 page_break()
 
 # Chapter 5
-add_heading("CHAPTER 5  IMPLEMENTATION", 1)
+add_heading("CHAPTER V  IMPLEMENTATION", 1)
 add_heading("5.1 Programming Environment", 2)
 add_para("The implementation uses Python, the standard-library HTTP server, browser HTML/CSS/JavaScript, PostgreSQL through psycopg, and python-dotenv. The repository has no package.json, requirements file, or frontend framework configuration. The local launcher scripts use the bundled Python runtime and run server.py.")
 add_heading("5.2 Home and Navigation Module", 2)
 add_para("`static/index.html` provides the fixed shell: sidebar navigation, page title, language control, dark-mode control, authentication buttons, status area, dialogs, and the AI panel. `setView()` and `render()` in `static/app.js` select the visible module. `loadBootstrap()` obtains the catalog and user state, while `clearPrivateSessionState()` removes private state after logout.")
+add_figure_placeholder("Figure 5.1  Home Page and Navigation", "Insert a screenshot of the home page showing the header, navigation, language switcher, search area, and service categories.", lines=4)
 add_heading("5.3 Government Service Directory", 2)
 add_para("The backend selects all rows from services in `bootstrap()`. `service_row_to_payload()` exposes the public service fields and maps URL fields into browser-friendly names. The directory displays cards with translated display helpers, status labels, and actions. The browser keeps the current catalog in state and applies client-side filters.")
+add_figure_placeholder("Figure 5.2  Government Service Directory", "Insert a screenshot of the service directory showing service cards, search, category filter, and local-body filter.", lines=4)
 add_heading("5.4 Service Search and Filtering", 2)
 add_para("The normal directory search is conventional programmed filtering. The input is combined with category and local-body selection, then `filteredServices()` checks a searchable text haystack. The AI search is a separate backend pipeline and should not be confused with the normal directory filter.")
 add_heading("5.5 Service Details, How to Apply, and Documents", 2)
 add_para("`openService()` opens the selected service and displays its fields. Required documents appear in the main detail grid. The current `serviceGuidance()` creates one How to Apply expandable section and reads the selected service's English or Tamil application instructions. The Word-document importer populated 209 exact matches; four ambiguous entries were not guessed. Navigation research fields retain verification status and timestamps when available.")
+add_figure_placeholder("Figure 5.3  Service Details and How to Apply", "Insert a screenshot of a service details view showing description, department, required documents, How to Apply, and Official Website.", lines=4)
 add_heading("5.6 Official Website Navigation", 2)
 add_para("The gateway preserves stored URLs and opens official destinations in a new browser tab. Admin URL validation accepts only HTTP(S) forms. Research scripts can record reachable source evidence, but the implementation does not claim that every reachable URL is a direct service application page. A department homepage must be described as a homepage, not as a verified form.")
 add_heading("5.7 Registration, Login, and Session Management", 2)
@@ -500,10 +518,13 @@ add_heading("5.8 User Profile and Preferences", 2)
 add_para("Authenticated users can store form-assist profile fields, bookmarks, visits, settings, portal account notes, document checklist metadata, feedback, and broken-link reports. The server protects private modules with session checks and optional PIN/pattern vault checks. The application intentionally does not store real portal passwords or automatically submit forms.")
 add_heading("5.9 Administrator Dashboard and Service Management", 2)
 add_para("`static/admin.html` provides overview metrics, service management, broken-link reports, feedback, ratings availability, and link history. The backend applies `require_admin_json()` to admin endpoints. Service creation validates required fields and URLs, edit preserves the service ID and records changed links, and delete removes the service and selected dependent gateway records. User management and role administration were not found.")
+add_figure_placeholder("Figure 5.4  Administrator Dashboard and Service Management", "Insert a screenshot of the admin dashboard and service editor. Do not include real credentials, private user records, or secret values.", lines=4)
 add_heading("5.10 Voice Search", 2)
 add_para("The microphone control uses the browser's Web Speech API. It selects `ta-IN` or `en-IN`, receives a transcript, updates the normal search state, and rerenders the directory. Unsupported browsers and recognition errors produce user-facing messages. The AI microphone sends a transcript to the AI chat endpoint; it is separate from normal catalog filtering.")
+add_figure_placeholder("Figure 5.5  Voice Search Workflow", "Insert a workflow diagram or screenshot showing microphone activation, speech recognition, transcript, search, and displayed results.", lines=4)
 add_heading("5.11 AI Integration", 2)
 add_para("The implemented AI assistant is a retrieval-grounded feature. The backend normalizes Tamil and English expressions, searches the services table, scores matches, detects intent, and returns a focused answer. Without an AI key, deterministic database formatting remains available. With the configured OpenAI provider, a selected service summary and question are sent to the Responses API. Official-domain web search is optional and restricted to government-domain results. No training, fine-tuning, embeddings, vector database, or model checkpoint was found.")
+add_figure_placeholder("Figure 5.6  AI Retrieval-Grounded Answer Workflow", "Insert a workflow diagram showing question, service matching, database context, local model/provider, answer validation, and response.", lines=4)
 add_heading("5.12 Logging and Error Handling", 2)
 add_para("HTTP access logging is suppressed by the custom handler. Provider failures and selected operational errors are written to the server process output or launcher log files. The frontend uses status text, toast messages, console errors, and retry actions. No complete persistent audit trail was confirmed; service link history is a focused administrative history rather than a general event log.")
 add_heading("5.13 Database Integration", 2)
@@ -511,7 +532,7 @@ add_para("The active database client is created from `DATABASE_URL` in `_new_pg_
 page_break()
 
 # Chapter 6
-add_heading("CHAPTER 6  TESTING, RESULTS, AND DISCUSSION", 1)
+add_heading("CHAPTER VI  RESULTS AND DISCUSSION", 1)
 add_heading("6.1 Evaluation Purpose", 2)
 add_para("Testing evaluates whether the implemented functions satisfy the directory, authentication, administration, guidance, language, AI, and browser-integration objectives. Because this report is based on repository evidence and a current DNS limitation, tests are reported conservatively. A function found in code is not treated as a successful live integration unless it was actually executed and observed.")
 add_heading("6.2 Test Environment", 2)
@@ -546,12 +567,13 @@ add_heading("6.6 Usability and Compatibility Discussion", 2)
 add_para("The frontend includes responsive CSS, dialogs, labels, status regions, bilingual toggling, dark mode, and feature detection for browser APIs. Formal user testing, screen-reader testing, measured mobile layout testing, and browser matrix testing were not found. These should be treated as evaluation work rather than completed evidence.")
 add_heading("6.7 Performance Evaluation", 2)
 add_para("No measured response times, loading times, query timings, throughput, or search latency results are present in the repository. The current directory search is client-side after bootstrap, which can reduce request frequency but does not by itself prove performance at very large catalog sizes. A future evaluation should measure first-content timing, bootstrap payload size, search response time, database query time, AI-provider latency, and concurrent-user behavior.")
+add_figure_placeholder("Figure 6.1  Performance Graph or Evaluation Chart", "Insert measured performance graphs or charts here only after collecting real response-time, search-latency, or loading-time data. Leave this space blank if measurements are not available.", lines=4)
 add_heading("6.8 Results Discussion", 2)
 add_para("The implementation achieves the core directory, service-detail, authentication, user-convenience, administration, voice-search, and optional AI objectives at source-code level. It partially achieves the navigation-verification objective because the research process distinguishes evidence and pending work but has not established complete verification. It also requires live confirmation for database connectivity, external OAuth, SMTP delivery, production deployment, and database security policies.")
 page_break()
 
 # Chapter 7
-add_heading("CHAPTER 7  CONCLUSION AND FUTURE ENHANCEMENTS", 1)
+add_heading("CHAPTER VII  CONCLUSION AND FUTURE WORK", 1)
 add_heading("7.1 Conclusion", 2)
 add_para("The Government Services Directory is a database-backed digital government-service discovery platform for Tamil Nadu local-government information. Its verified architecture combines a browser interface, custom Python HTTP server, PostgreSQL persistence, cookie sessions, role-protected administration, bilingual service fields, browser voice search, and a retrieval-grounded AI assistant. The system helps citizens find and understand official service information while respecting the boundary that the official government website must complete the actual transaction.")
 add_para("The principal achievement is an integrated service-discovery workflow: the user opens the website, retrieves the current catalog, searches or filters services, opens a selected record, reads the available description, department, eligibility, documents, application instructions, and links, and then opens the stored official destination. User and administrator workflows extend the directory with saved services, form-assist details, feedback, and service maintenance.")
@@ -676,8 +698,64 @@ add_table(["Area", "Actual project file"], [
     ("Local launch", "run_app.cmd and run_app.ps1"),
 ])
 
-doc.core_properties.title = "Government Services Directory MCA Project Report"
-doc.core_properties.subject = "Academic project report based on the existing Government Services Directory implementation"
+add_heading("APPENDIX F  FIGURE AND PHOTO INSERTION PAGES", 1)
+add_para("The following pages are intentionally reserved for photographs, screenshots, architecture diagrams, workflow diagrams, database diagrams, and measured charts. Insert only genuine screenshots or diagrams from the implemented project. Do not include credentials, private user data, access tokens, API keys, or other confidential information.")
+figure_pages = [
+    ("Figure F.1  Home Page", "Add a screenshot of the public home page with the project title, navigation, language controls, search, and category tiles."),
+    ("Figure F.2  Service Directory", "Add a screenshot of the complete service directory showing service cards and the service count."),
+    ("Figure F.3  Search and Filter Controls", "Add a screenshot showing a service search query, category filter, and local-body filter."),
+    ("Figure F.4  Service Details", "Add a screenshot of one selected service details view."),
+    ("Figure F.5  How to Apply", "Add a screenshot showing the selected service's numbered application steps."),
+    ("Figure F.6  Required Documents", "Add a screenshot showing the required-document section for a selected service."),
+    ("Figure F.7  Official Website Navigation", "Add a screenshot of the official website button and the external-link guidance."),
+    ("Figure F.8  Local Bodies Module", "Add a screenshot of the rural and urban local-body sections."),
+    ("Figure F.9  Login Page", "Add a screenshot of the user login form without real credentials."),
+    ("Figure F.10  Registration Page", "Add a screenshot of the registration form without real personal information."),
+    ("Figure F.11  Password Reset", "Add a screenshot of the forgot-password or reset-password interface."),
+    ("Figure F.12  User Profile", "Add a screenshot of the authenticated profile page with demonstration data only."),
+    ("Figure F.13  Profile Vault", "Add a screenshot of the Profile Vault form with all personal values removed or replaced with sample values."),
+    ("Figure F.14  Portal Accounts", "Add a screenshot of the portal-account notes module with sensitive values hidden."),
+    ("Figure F.15  Document Checklist", "Add a screenshot of the document checklist module with sample data."),
+    ("Figure F.16  Saved Services", "Add a screenshot of the saved-services or bookmarks module."),
+    ("Figure F.17  Recently Visited", "Add a screenshot of the recent-visits module."),
+    ("Figure F.18  Notifications", "Add a screenshot of the notifications and preference controls."),
+    ("Figure F.19  Settings", "Add a screenshot of the settings page in English or Tamil."),
+    ("Figure F.20  Security and Locks", "Add a screenshot of PIN protection and protected-module settings without revealing a PIN."),
+    ("Figure F.21  Feedback", "Add a screenshot of the feedback form using demonstration text."),
+    ("Figure F.22  Broken Link Reports", "Add a screenshot of the broken-link report form or report list."),
+    ("Figure F.23  Administrator Login", "Add a screenshot of the administrator login page without credentials."),
+    ("Figure F.24  Administrator Dashboard", "Add a screenshot of the admin dashboard with private records hidden."),
+    ("Figure F.25  Service Management", "Add a screenshot of the admin service list and search controls."),
+    ("Figure F.26  Add Service Form", "Add a screenshot of the admin add-service form."),
+    ("Figure F.27  Edit Service Form", "Add a screenshot of the admin edit-service form."),
+    ("Figure F.28  Voice Search", "Add a screenshot showing microphone activation, transcript, and search results."),
+    ("Figure F.29  AI Mode", "Add a screenshot of the AI chat panel showing a service-specific answer."),
+    ("Figure F.30  AI Retrieval Workflow", "Add a workflow diagram showing question, service matching, database context, Ollama model, and final answer."),
+    ("Figure F.31  System Architecture", "Add the final system architecture diagram."),
+    ("Figure F.32  Entity Relationship Diagram", "Add the final ER diagram generated from the confirmed database schema."),
+    ("Figure F.33  User Search Workflow", "Add a flowchart from homepage loading to search, details, guidance, and official website."),
+    ("Figure F.34  Administrator Workflow", "Add a flowchart for admin login, authorization, service edit, database update, and response."),
+    ("Figure F.35  Test Case Evidence", "Add screenshots or evidence for representative functional test cases."),
+    ("Figure F.36  Performance Evaluation", "Add measured charts only after collecting real loading, search, database, or AI response timings."),
+    ("Figure F.37  Deployment Configuration", "Add a deployment or local-runtime diagram without showing environment-variable values."),
+    ("Figure F.38  Viva Demonstration Sequence", "Add a one-page demonstration sequence diagram for the project viva."),
+    ("Figure F.39  English Interface", "Add a screenshot of the English interface showing complete navigation."),
+    ("Figure F.40  Tamil Interface", "Add a screenshot of the Tamil interface showing translated headings and service content."),
+    ("Figure F.41  Language Switching", "Add a before-and-after screenshot showing English to Tamil switching."),
+    ("Figure F.42  Mobile Layout", "Add a mobile screenshot showing responsive navigation and service cards."),
+    ("Figure F.43  Dark Mode", "Add a screenshot of the dark-mode interface."),
+    ("Figure F.44  Empty and Error States", "Add screenshots of loading, empty-search, validation, and error states."),
+    ("Figure F.45  Database Connection Flow", "Add a diagram showing environment configuration, connection helper, query, and response."),
+    ("Figure F.46  Authentication Flow", "Add a diagram showing registration, login, session creation, protected request, and logout."),
+    ("Figure F.47  Official Link Safety", "Add a diagram showing stored URL validation and safe external navigation."),
+    ("Figure F.48  Final Project Demonstration", "Add a final composite page showing the major modules demonstrated during viva."),
+]
+for caption, instruction in figure_pages:
+    page_break()
+    add_figure_placeholder(caption, instruction, lines=12)
+
+doc.core_properties.title = "An Intelligent Digital Platform for Discovering Official Local Government Services, Guidance, and Citizen Support"
+doc.core_properties.subject = "MCA academic project report for the Government Services Directory"
 doc.core_properties.author = "[Student Name]"
 doc.core_properties.keywords = "MCA, Government Services Directory, e-Governance, PostgreSQL, Authentication, AI Assistant"
 doc.core_properties.comments = "Institutional and student metadata remain placeholders until confirmed."

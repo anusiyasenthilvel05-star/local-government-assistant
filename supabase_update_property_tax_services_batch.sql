@@ -1,0 +1,35 @@
+-- Updates the six existing property-tax services supplied in this batch.
+-- Safe to rerun: no service rows are inserted, deleted or duplicated.
+
+ALTER TABLE services ADD COLUMN IF NOT EXISTS service_status_text TEXT DEFAULT '';
+ALTER TABLE services ADD COLUMN IF NOT EXISTS navigation_steps TEXT DEFAULT '';
+ALTER TABLE services ADD COLUMN IF NOT EXISTS navigation_steps_ta TEXT DEFAULT '';
+ALTER TABLE services ADD COLUMN IF NOT EXISTS application_instructions TEXT DEFAULT '';
+ALTER TABLE services ADD COLUMN IF NOT EXISTS application_instructions_ta TEXT DEFAULT '';
+ALTER TABLE services ADD COLUMN IF NOT EXISTS navigation_verification_status TEXT DEFAULT 'needs_verification';
+
+WITH updates(id, description, eligibility, documents, status_text, steps_en, steps_ta) AS (VALUES
+('property-tax-appeal-against-assessment','Allows a property owner to raise an objection or appeal against the property-tax assessment made by the local body.','Property owner or authorised representative, or person affected by the property-tax assessment.','Property assessment number, existing tax assessment details, ownership proof, supporting documents for the objection and applicant contact details.','Online Form – Submit at Office',E'1. Open the TN Urban ePay website.\n2. Select your Municipality or Corporation.\n3. Open the grievance or service-request section.\n4. Check whether a property-tax assessment appeal option is available.\n5. If no online appeal option is provided, contact the local body Revenue or Tax section and submit the appeal there.',E'1. TN Urban ePay இணையதளத்தைத் திறக்கவும்.\n2. உங்கள் நகராட்சி அல்லது மாநகராட்சியைத் தேர்ந்தெடுக்கவும்.\n3. குறைதீர்ப்பு அல்லது சேவை கோரிக்கைப் பகுதியைத் திறக்கவும்.\n4. சொத்து வரி மதிப்பீட்டு மேல்முறையீட்டு வசதி உள்ளதா எனப் பார்க்கவும்.\n5. இணையவழி வசதி இல்லையெனில் உள்ளாட்சி அமைப்பின் வருவாய் அல்லது வரிப் பிரிவை அணுகி மேல்முறையீட்டைச் சமர்ப்பிக்கவும்.'),
+('property-tax-outstanding-tax','Allows property owners to check unpaid or pending property-tax amounts.','Property owner or authorised user with property assessment details.','Property assessment number, local body name, owner details and registered mobile number if requested.','Information/Search Only',E'1. Open the TN Urban ePay website.\n2. Select Quick Payment or Property Search.\n3. Choose your Municipality or Corporation.\n4. Enter the property assessment number or other requested details.\n5. View the outstanding tax amount and payment details.',E'1. TN Urban ePay இணையதளத்தைத் திறக்கவும்.\n2. Quick Payment அல்லது Property Search என்பதைத் தேர்ந்தெடுக்கவும்.\n3. உங்கள் நகராட்சி அல்லது மாநகராட்சியைத் தேர்ந்தெடுக்கவும்.\n4. சொத்து மதிப்பீட்டு எண்ணை அல்லது கேட்கப்படும் விவரங்களை உள்ளிடவும்.\n5. நிலுவையில் உள்ள வரித் தொகை மற்றும் கட்டண விவரங்களைப் பார்க்கவும்.'),
+('property-tax-pay-property-tax','Provides an online facility to pay property tax for a registered property.','Property owner or authorised payer with a valid assessment number.','Property assessment number, local body name, owner details and payment method.','Apply Online',E'1. Open the TN Urban ePay website.\n2. Select Quick Payment or Make Payment.\n3. Choose Property Tax.\n4. Select your local body and enter the assessment number.\n5. Verify the amount and complete the payment.',E'1. TN Urban ePay இணையதளத்தைத் திறக்கவும்.\n2. Quick Payment அல்லது Make Payment என்பதைத் தேர்ந்தெடுக்கவும்.\n3. Property Tax என்பதைத் தேர்ந்தெடுக்கவும்.\n4. உள்ளாட்சி அமைப்பைத் தேர்ந்தெடுத்து மதிப்பீட்டு எண்ணை உள்ளிடவும்.\n5. தொகையைச் சரிபார்த்து பணம் செலுத்தவும்.'),
+('property-tax-property-id-search','Helps users locate municipal property-assessment details using available property information.','Property owner, authorised representative or person searching for an existing municipal property assessment.','Owner name, property address, ward number, street name, door number and old or new assessment number if available.','Information/Search Only',E'1. Open the TN Urban ePay website.\n2. Select Property Search.\n3. Choose your Municipality or Corporation.\n4. Enter available details such as owner name, ward, street or door number.\n5. View the matching property-assessment details.',E'1. TN Urban ePay இணையதளத்தைத் திறக்கவும்.\n2. Property Search என்பதைத் தேர்ந்தெடுக்கவும்.\n3. உங்கள் நகராட்சி அல்லது மாநகராட்சியைத் தேர்ந்தெடுக்கவும்.\n4. உரிமையாளர் பெயர், வார்டு, தெரு அல்லது கதவு எண் போன்ற விவரங்களை உள்ளிடவும்.\n5. பொருந்தும் சொத்து மதிப்பீட்டு விவரங்களைப் பார்க்கவும்.'),
+('property-tax-property-tax-history','Allows users to view previous property-tax payments and payment records for a property.','Property owner or authorised user with valid property-assessment details.','Property assessment number, local body name, owner details and registered portal account if required.','Information/Search Only',E'1. Open the TN Urban ePay website.\n2. Select Quick Payment or log in to your citizen account.\n3. Choose Property Tax.\n4. Enter the property-assessment details and open Payment History.\n5. View previous payment dates, amounts and transaction details.',E'1. TN Urban ePay இணையதளத்தைத் திறக்கவும்.\n2. Quick Payment என்பதைத் தேர்ந்தெடுக்கவும் அல்லது குடிமக்கள் கணக்கில் உள்நுழையவும்.\n3. Property Tax என்பதைத் தேர்ந்தெடுக்கவும்.\n4. சொத்து மதிப்பீட்டு விவரங்களை உள்ளிட்டு Payment History பகுதியைத் திறக்கவும்.\n5. முந்தைய கட்டணத் தேதிகள், தொகைகள் மற்றும் பரிவர்த்தனை விவரங்களைப் பார்க்கவும்.'),
+('property-tax-property-tax-receipt','Allows users to view or print the receipt generated after paying property tax.','Property owner or payer who has completed a property-tax payment.','Property assessment number, payment transaction reference, payment date and registered account details if required.','Information/Search Only',E'1. Open the TN Urban ePay website.\n2. Select Quick Payment or log in to your account.\n3. Choose Property Tax and enter the assessment details.\n4. Open Payment History and select the relevant transaction.\n5. View or print the property-tax receipt.',E'1. TN Urban ePay இணையதளத்தைத் திறக்கவும்.\n2. Quick Payment என்பதைத் தேர்ந்தெடுக்கவும் அல்லது உங்கள் கணக்கில் உள்நுழையவும்.\n3. Property Tax என்பதைத் தேர்ந்தெடுத்து மதிப்பீட்டு விவரங்களை உள்ளிடவும்.\n4. Payment History பகுதியைத் திறந்து சம்பந்தப்பட்ட பரிவர்த்தனையைத் தேர்ந்தெடுக்கவும்.\n5. சொத்து வரி ரசீதைப் பார்க்கவும் அல்லது அச்சிடவும்.')
+)
+UPDATE services AS s
+SET department = 'Municipal Administration and Water Supply Department – TN Urban ePay',
+    description = u.description,
+    eligibility = u.eligibility,
+    required_documents = u.documents,
+    application_url = 'https://tnurbanepay.tn.gov.in/',
+    official_website = 'https://tnurbanepay.tn.gov.in/',
+    status = 'active',
+    service_status_text = u.status_text,
+    application_instructions = u.steps_en,
+    application_instructions_ta = u.steps_ta,
+    navigation_steps = u.steps_en,
+    navigation_steps_ta = u.steps_ta,
+    navigation_verification_status = 'partially_verified',
+    updated_at = to_char(now() at time zone 'utc', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"')
+FROM updates AS u
+WHERE s.id = u.id;

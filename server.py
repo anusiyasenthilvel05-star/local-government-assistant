@@ -28,6 +28,8 @@ STATIC = ROOT / "static"
 UPLOADS = ROOT / "user_uploads"
 APP_NAME = "Tamil Nadu Local Government Service Gateway"
 BACKEND_REVISION = "ai-ollama-rag-v6"
+AI_CATALOG_CACHE = {"expires": 0.0, "items": []}
+AI_CATALOG_CACHE_LOCK = threading.Lock()
 ADMIN_SESSION_COOKIE = "tnlg_admin_session"
 DIGILOCKER_URL = "https://www.digilocker.gov.in/"
 GOOGLE_AUTH_ENDPOINT = "https://accounts.google.com/o/oauth2/v2/auth"
@@ -220,6 +222,7 @@ CATEGORIES = [
     ("public_records", "Public Records", "பொது பதிவுகள்", "Registers, maps, resolutions and asset records from official sources."),
     ("emergency_services", "Emergency Services", "அவசர சேவைகள்", "Official emergency and essential public-service information."),
     ("public_utilities", "Public Utilities", "பொது வசதிகள்", "Public toilets, parks, halls, markets, libraries and other utilities."),
+    ("electricity / utility services", "Electricity / Utility Services", "மின்சாரம் / பயன்பாட்டு சேவைகள்", "Electricity bill status, payment and other official utility-service information."),
     ("transparency", "Transparency", "வெளிப்படைத் தன்மை", "RTI, budget, audit, tenders, citizen charter and timelines."),
 ]
 
@@ -815,6 +818,19 @@ def service_text(service):
     return normalize_text(" ".join(str(p) for p in parts if p))
 
 
+def ai_service_catalog():
+    now_monotonic = time.monotonic()
+    with AI_CATALOG_CACHE_LOCK:
+        if AI_CATALOG_CACHE["expires"] > now_monotonic:
+            return AI_CATALOG_CACHE["items"]
+    with db() as conn:
+        items = [dict(row) for row in conn.execute("SELECT * FROM services")]
+    with AI_CATALOG_CACHE_LOCK:
+        AI_CATALOG_CACHE["items"] = items
+        AI_CATALOG_CACHE["expires"] = now_monotonic + 30
+    return items
+
+
 def normalize_ai_query(question):
     aliases = {
         "பிறப்புச் சான்றிதழுக்கு தேவையான ஆவணங்கள்": "birth certificate required documents",
@@ -904,8 +920,7 @@ def find_matching_services(question, limit=5, min_score=18):
     specific_query_terms = set(q_words) - generic_catalog_terms
     payment_query = bool(set(q_words) & {"payment", "payments", "pay", "fee", "fees", "charge", "charges"})
     status_query = bool(set(q_words) & {"status", "track", "tracking"})
-    with db() as conn:
-        services = [dict(row) for row in conn.execute("SELECT * FROM services")]
+    services = ai_service_catalog()
     scored = []
     for service in services:
         hay = service_text(service)
@@ -948,8 +963,7 @@ def exact_service_matches(question):
     if not q:
         return []
     matches = []
-    with db() as conn:
-        services = [dict(row) for row in conn.execute("SELECT * FROM services")]
+    services = ai_service_catalog()
     for service in services:
         name = normalize_ai_query(service.get("name"))
         if name and f" {name} " in f" {q} ":
@@ -1392,9 +1406,9 @@ def ai_provider_config():
     model = (os.environ.get("AI_MODEL") or default_model).strip()
     base_url = (os.environ.get("AI_BASE_URL") or "http://127.0.0.1:11434").strip().rstrip("/")
     try:
-        timeout = max(30, int(os.environ.get("AI_TIMEOUT_SECONDS", "120")))
+        timeout = max(15, int(os.environ.get("AI_TIMEOUT_SECONDS", "45")))
     except ValueError:
-        timeout = 120
+        timeout = 45
     return {"api_key": api_key, "provider": provider, "model": model, "base_url": base_url, "timeout": timeout}
 
 
@@ -1478,7 +1492,13 @@ def call_ai_provider(question, service, context):
             ],
             "stream": False,
             "keep_alive": "10m",
-            "options": {"temperature": 0.2},
+            "options": {
+                "temperature": 0.2,
+                "num_ctx": 2048,
+                "num_predict": 180,
+                "top_k": 20,
+                "top_p": 0.85,
+            },
         }).encode("utf-8")
         headers = {"Content-Type": "application/json"}
     elif cfg["provider"] == "gemini":
@@ -1574,6 +1594,16 @@ def service_label_for_name(name, row=None):
     if official_website:
         return "Online Form → Submit Offline"
     return "Offline/Office Visit"
+
+
+def service_status_color(value):
+    """Choose a text-only status color from the admin-entered label."""
+    text = normalize_text(value)
+    if any(term in text for term in ("information", "search", "தகவல்", "தேடல்")):
+        return "blue"
+    if any(term in text for term in ("offline", "office", "submit", "அலுவலக", "சமர்ப்பி")):
+        return "yellow"
+    return "green"
 
 _DB_POOL = None
 _DB_POOL_LOCK = threading.Lock()
@@ -1753,13 +1783,14 @@ def service_row_to_payload(row):
         return None
     payload = dict(row)
     fallback = SERVICE_GUIDANCE_FALLBACKS.get(str(payload.get("id") or ""), {})
-    payload["service_label"] = service_label_for_name(payload.get("name"), payload)
+    payload["service_label"] = payload.get("service_status_text") or service_label_for_name(payload.get("name"), payload)
     payload["service_label_note"] = {
         "Apply Online": "You can apply online, review eligibility, documents, and submit through the official portal.",
         "Online Form → Submit Offline": "You can fill the form online first, then complete the remaining submission steps offline where required.",
         "Information/Search Only": "You can view service information, eligibility, office details, fees, and related guidance.",
         "Offline/Office Visit": "You can use the service information to visit the office and complete the process in person.",
     }.get(payload["service_label"], "")
+    payload["service_label_color"] = service_status_color(payload["service_label"])
     payload["officialWebsite"] = payload.get("official_website") or ""
     payload["applicationLink"] = payload.get("application_url") or ""
     payload["paymentLink"] = payload.get("payment_url") or ""
@@ -1812,7 +1843,7 @@ def service_db_payload(row):
     if not row:
         return None
     payload = dict(row)
-    payload["service_label"] = service_label_for_name(payload.get("name"), payload)
+    payload["service_label"] = payload.get("service_status_text") or service_label_for_name(payload.get("name"), payload)
     payload["service_label_note"] = {
         "Apply Online": "You can apply online, review eligibility, documents, and submit through the official portal.",
         "Online Form → Submit Offline": "You can fill the form online first, then complete the remaining submission steps offline where required.",
@@ -1821,6 +1852,7 @@ def service_db_payload(row):
     }.get(payload["service_label"], "")
     payload["local_bodies"] = json.loads(payload.get("local_bodies") or "[]")
     payload["tags"] = json.loads(payload.get("tags") or "[]")
+    payload["service_label_color"] = service_status_color(payload.get("service_label"))
     return payload
 
 
@@ -1863,7 +1895,7 @@ SERVICE_EDITABLE_FIELDS = [
     "required_documents", "application_steps", "processing_time", "fee",
     "official_website", "application_url", "payment_url", "status_url",
     "download_url", "local_body", "local_bodies", "tags", "online_available",
-    "gateway_only", "status", "navigation_steps", "navigation_steps_ta",
+    "gateway_only", "status", "service_status_text", "navigation_steps", "navigation_steps_ta",
     "direct_service_url", "portal_section", "portal_section_ta",
     "application_instructions", "application_instructions_ta",
     "application_tracking_instructions", "application_tracking_instructions_ta",
@@ -1931,6 +1963,7 @@ def build_service_row(data, existing=None):
         "local_body": data.get("local_body", existing.get("local_body", "")),
         "local_bodies": json.dumps(data.get("local_bodies", normalize_json_list(existing.get("local_bodies") or []))),
         "status": data.get("status", existing.get("status", "active")),
+        "service_status_text": data.get("service_status_text", existing.get("service_status_text", "")),
         "tags": json.dumps(data.get("tags", normalize_json_list(existing.get("tags") or []))),
         "online_available": 1 if data.get("online_available") else 0,
         "gateway_only": 1 if data.get("gateway_only") else 0,
@@ -1955,15 +1988,26 @@ def build_service_row(data, existing=None):
 
 
 def service_audit_status(row):
-    application_url = row.get("application_url") or ""
+    urls = [
+        str(row.get("application_url") or "").strip(),
+        str(row.get("official_website") or "").strip(),
+        str(row.get("payment_url") or "").strip(),
+        str(row.get("status_url") or "").strip(),
+        str(row.get("download_url") or "").strip(),
+    ]
     status = (row.get("status") or "").lower()
-    if status == "information_only":
+    status_text = normalize_text(row.get("service_status_text") or service_label_for_name(row.get("name"), row))
+    if status == "information_only" or (
+        "information" in status_text and ("search" in status_text or "only" in status_text)
+    ):
         return "information_only"
-    if not application_url.strip():
+    if not any(urls):
         return "missing"
-    if not application_url.lower().startswith(("http://", "https://")):
+    if any(url.lower().startswith(("http://", "https://")) for url in urls):
+        return "verified"
+    if any(urls):
         return "unverified"
-    return "verified"
+    return "missing"
 
 
 def get_service_catalog():
@@ -2124,6 +2168,36 @@ def lock_label(lock_method):
 
 def init_db():
     with db() as conn:
+        conn.execute(
+            """
+            CREATE TABLE IF NOT EXISTS service_categories (
+                id TEXT PRIMARY KEY,
+                name TEXT NOT NULL,
+                description TEXT NOT NULL DEFAULT '',
+                created_at TEXT NOT NULL,
+                updated_at TEXT NOT NULL
+            )
+            """
+        )
+        for category_id, name, _tamil_name, description in CATEGORIES:
+            conn.execute(
+                """
+                INSERT INTO service_categories (id, name, description, created_at, updated_at)
+                VALUES (?,?,?,?,?)
+                ON CONFLICT(id) DO NOTHING
+                """,
+                (category_id, name, description, now(), now()),
+            )
+        existing_categories = conn.execute("SELECT DISTINCT category FROM services WHERE category IS NOT NULL AND category<>''").fetchall()
+        known = {row["id"] for row in conn.execute("SELECT id FROM service_categories")}
+        for row in existing_categories:
+            category_id = str(row["category"]).strip()
+            if category_id not in known:
+                label = category_id.replace("_", " ").replace("/", " / ").title()
+                conn.execute(
+                    "INSERT INTO service_categories (id, name, description, created_at, updated_at) VALUES (?,?,?,?,?)",
+                    (category_id, label, "", now(), now()),
+                )
         # Add guidance fields without changing existing service records.
         for column in (
             "navigation_steps", "navigation_steps_ta", "direct_service_url",
@@ -2134,6 +2208,18 @@ def init_db():
         ):
             conn.execute(f"ALTER TABLE services ADD COLUMN IF NOT EXISTS {column} TEXT")
         ensure_admin_account(conn)
+
+
+def category_catalog_rows(conn):
+    return rows(conn.execute(
+        """
+        SELECT c.id, c.name, c.description, COUNT(s.id) AS service_count
+        FROM service_categories c
+        LEFT JOIN services s ON s.category=c.id
+        GROUP BY c.id, c.name, c.description
+        ORDER BY c.name
+        """
+    ))
 
 
 class GatewayHandler(BaseHTTPRequestHandler):
@@ -2633,6 +2719,8 @@ class GatewayHandler(BaseHTTPRequestHandler):
             return self.api_admin_dashboard()
         if path == "/api/admin/services":
             return self.api_admin_services()
+        if path == "/api/admin/categories":
+            return self.api_admin_categories()
         if path.startswith("/api/admin/services/"):
             return self.api_admin_service_detail(path.rsplit("/", 1)[-1])
         if path == "/api/admin/broken-links":
@@ -2704,6 +2792,8 @@ class GatewayHandler(BaseHTTPRequestHandler):
             return self.create_broken_link_report(user)
         if path == "/api/admin/services":
             return self.admin_create_service()
+        if path == "/api/admin/categories":
+            return self.admin_create_category()
 
         user = self.current_user()
         if not user:
@@ -2755,6 +2845,8 @@ class GatewayHandler(BaseHTTPRequestHandler):
             return self.update_settings(user)
         if path.startswith("/api/admin/services/"):
             return self.admin_update_service(path.rsplit("/", 1)[-1])
+        if path.startswith("/api/admin/categories/"):
+            return self.admin_update_category(path.rsplit("/", 1)[-1])
         return self.send_json({"error": "Not found"}, 404)
 
     def do_PATCH(self):
@@ -2772,6 +2864,8 @@ class GatewayHandler(BaseHTTPRequestHandler):
             return self.disable_security_lock(user)
         if path.startswith("/api/admin/services/"):
             return self.admin_delete_service(path.rsplit("/", 1)[-1])
+        if path.startswith("/api/admin/categories/"):
+            return self.admin_delete_category(path.rsplit("/", 1)[-1])
         return self.send_json({"error": "Not found"}, 404)
 
     def serve_file(self, path):
@@ -2820,11 +2914,21 @@ class GatewayHandler(BaseHTTPRequestHandler):
             "vaultUnlocked": False,
         }
         with db() as conn:
+            migrate_legacy_broken_feedback(conn)
             if not private_only:
-                payload["services"] = [
-                    service_row_to_payload(row)
-                    for row in conn.execute("SELECT * FROM services ORDER BY category, name")
-                ]
+                service_rows = rows(conn.execute("SELECT * FROM services ORDER BY category, name"))
+                payload["services"] = [service_row_to_payload(row) for row in service_rows]
+            category_meta = {item[0]: item for item in CATEGORIES}
+            payload["categories"] = [
+                {
+                    "id": category["id"],
+                    "name": category["name"],
+                    "ta": category_meta.get(category["id"], ("", category["name"], category["name"], ""))[2],
+                    "description": category["description"],
+                    "service_count": category["service_count"],
+                }
+                for category in category_catalog_rows(conn)
+            ]
             if user:
                 settings = settings_with_security(conn, user["id"])
                 payload["vaultConfigured"] = security_configured(settings)
@@ -2862,10 +2966,14 @@ class GatewayHandler(BaseHTTPRequestHandler):
                 ))
                 payload["myBrokenLinkReports"] = rows(conn.execute(
                     """
-                    SELECT id, user_id, service_id, service_name_snapshot, reported_url, message, status, admin_note, created_at, updated_at, resolved_at
-                    FROM broken_link_reports
-                    WHERE user_id=?
-                    ORDER BY created_at DESC
+                    SELECT r.id, r.user_id, r.service_id, r.service_name_snapshot,
+                           COALESCE(NULLIF(r.service_name_snapshot, ''), s.name, r.service_id) AS service_name,
+                           s.category AS service_category, r.reported_url, r.message, r.status,
+                           r.admin_note, r.created_at, r.updated_at, r.resolved_at
+                    FROM broken_link_reports r
+                    LEFT JOIN services s ON s.id=r.service_id
+                    WHERE r.user_id=?
+                    ORDER BY r.created_at DESC
                     """,
                     (user["id"],),
                 ))
@@ -3282,7 +3390,7 @@ class GatewayHandler(BaseHTTPRequestHandler):
         with db() as conn:
             stats = {
                 "services": conn.execute("SELECT COUNT(*) AS c FROM services").fetchone()["c"],
-                "categories": conn.execute("SELECT COUNT(DISTINCT category) AS c FROM services").fetchone()["c"],
+                "categories": conn.execute("SELECT COUNT(*) AS c FROM service_categories").fetchone()["c"],
                 "pending_reports": conn.execute("SELECT COUNT(*) AS c FROM broken_link_reports WHERE status='pending'").fetchone()["c"] if table_exists(conn, "broken_link_reports") else 0,
                 "resolved_reports": conn.execute("SELECT COUNT(*) AS c FROM broken_link_reports WHERE status='resolved'").fetchone()["c"] if table_exists(conn, "broken_link_reports") else 0,
                 "feedback": conn.execute("SELECT COUNT(*) AS c FROM feedback").fetchone()["c"] if table_exists(conn, "feedback") else 0,
@@ -3322,6 +3430,64 @@ class GatewayHandler(BaseHTTPRequestHandler):
                 "verification_status": service_audit_status(row),
             })
         return self.send_json({"items": payload, "count": len(payload)})
+
+    def api_admin_categories(self):
+        user = self.require_admin_json()
+        if not user:
+            return
+        with db() as conn:
+            items = category_catalog_rows(conn)
+        return self.send_json({"items": items, "count": len(items)})
+
+    def admin_create_category(self):
+        user = self.require_admin_json()
+        if not user:
+            return
+        payload = self.read_json()
+        name = str(payload.get("name") or "").strip()
+        description = str(payload.get("description") or "").strip()
+        category_id = slug(name)
+        if not name:
+            return self.send_json({"error": "Category name is required."}, 400)
+        if not category_id:
+            return self.send_json({"error": "Category name must contain letters or numbers."}, 400)
+        with db() as conn:
+            if conn.execute("SELECT 1 FROM service_categories WHERE id=?", (category_id,)).fetchone():
+                return self.send_json({"error": "A category with this name already exists."}, 409)
+            timestamp = now()
+            conn.execute(
+                "INSERT INTO service_categories (id, name, description, created_at, updated_at) VALUES (?,?,?,?,?)",
+                (category_id, name, description, timestamp, timestamp),
+            )
+            item = next(row for row in category_catalog_rows(conn) if row["id"] == category_id)
+        return self.send_json({"ok": True, "category": item})
+
+    def admin_update_category(self, category_id):
+        user = self.require_admin_json()
+        if not user:
+            return
+        payload = self.read_json()
+        name = str(payload.get("name") or "").strip()
+        description = str(payload.get("description") or "").strip()
+        if not name:
+            return self.send_json({"error": "Category name is required."}, 400)
+        with db() as conn:
+            existing = conn.execute("SELECT id FROM service_categories WHERE id=?", (category_id,)).fetchone()
+            if not existing:
+                return self.send_json({"error": "Category not found."}, 404)
+            conn.execute("UPDATE service_categories SET name=?, description=?, updated_at=? WHERE id=?", (name, description, now(), category_id))
+            item = next(row for row in category_catalog_rows(conn) if row["id"] == category_id)
+        return self.send_json({"ok": True, "category": item})
+
+    def admin_delete_category(self, category_id):
+        user = self.require_admin_json()
+        if not user:
+            return
+        with db() as conn:
+            if conn.execute("SELECT 1 FROM services WHERE category=? LIMIT 1", (category_id,)).fetchone():
+                return self.send_json({"error": "Move or delete the services in this category first."}, 409)
+            deleted = conn.execute("DELETE FROM service_categories WHERE id=?", (category_id,)).rowcount
+        return self.send_json({"ok": True, "deleted": bool(deleted)})
 
     def api_admin_service_detail(self, service_id):
         user = self.require_admin_json()
@@ -3367,7 +3533,7 @@ class GatewayHandler(BaseHTTPRequestHandler):
                     id, name, category, description, department, eligibility, required_documents,
                     application_steps, processing_time, fee, application_url, official_website,
                     payment_url, status_url, download_url, local_body, local_bodies, status,
-                    tags, online_available, gateway_only, navigation_steps, navigation_steps_ta,
+                    service_status_text, tags, online_available, gateway_only, navigation_steps, navigation_steps_ta,
                     direct_service_url, portal_section, portal_section_ta, application_instructions,
                     application_instructions_ta, application_tracking_instructions,
                     application_tracking_instructions_ta, navigation_verification_status,
@@ -3376,7 +3542,7 @@ class GatewayHandler(BaseHTTPRequestHandler):
                     :id, :name, :category, :description, :department, :eligibility, :required_documents,
                     :application_steps, :processing_time, :fee, :application_url, :official_website,
                     :payment_url, :status_url, :download_url, :local_body, :local_bodies, :status,
-                    :tags, :online_available, :gateway_only, :navigation_steps, :navigation_steps_ta,
+                    :service_status_text, :tags, :online_available, :gateway_only, :navigation_steps, :navigation_steps_ta,
                     :direct_service_url, :portal_section, :portal_section_ta, :application_instructions,
                     :application_instructions_ta, :application_tracking_instructions,
                     :application_tracking_instructions_ta, :navigation_verification_status,
@@ -3453,6 +3619,7 @@ class GatewayHandler(BaseHTTPRequestHandler):
                     local_body=:local_body,
                     local_bodies=:local_bodies,
                     status=:status,
+                    service_status_text=:service_status_text,
                     tags=:tags,
                     online_available=:online_available,
                     gateway_only=:gateway_only,
@@ -3497,13 +3664,21 @@ class GatewayHandler(BaseHTTPRequestHandler):
         params = dict(pair.split("=", 1) for pair in query.split("&") if "=" in pair and pair)
         status = (params.get("status") or "").strip().lower()
         with db() as conn:
+            migrate_legacy_broken_feedback(conn)
             if table_exists(conn, "broken_link_reports"):
-                sql = "SELECT id, user_id, service_id, service_name_snapshot, reported_url, message, status, admin_note, created_at, updated_at, resolved_at FROM broken_link_reports"
+                sql = """
+                    SELECT r.id, r.user_id, r.service_id, r.service_name_snapshot,
+                           COALESCE(NULLIF(r.service_name_snapshot, ''), s.name, r.service_id) AS service_name,
+                           s.category AS service_category, r.reported_url, r.message, r.status,
+                           r.admin_note, r.created_at, r.updated_at, r.resolved_at
+                    FROM broken_link_reports r
+                    LEFT JOIN services s ON s.id=r.service_id
+                """
                 if status:
-                    sql += " WHERE lower(status)=?"
-                    rows_data = rows(conn.execute(sql + " ORDER BY created_at DESC", (status,)))
+                    sql += " WHERE lower(r.status)=?"
+                    rows_data = rows(conn.execute(sql + " ORDER BY r.created_at DESC", (status,)))
                 else:
-                    rows_data = rows(conn.execute(sql + " ORDER BY created_at DESC"))
+                    rows_data = rows(conn.execute(sql + " ORDER BY r.created_at DESC"))
             else:
                 rows_data = []
         return self.send_json({"items": rows_data, "count": len(rows_data)})
@@ -3513,8 +3688,17 @@ class GatewayHandler(BaseHTTPRequestHandler):
         if not user:
             return
         with db() as conn:
+            migrate_legacy_broken_feedback(conn)
             if table_exists(conn, "feedback"):
-                rows_data = rows(conn.execute("SELECT id, user_id, service_id, type, message, created_at FROM feedback ORDER BY created_at DESC"))
+                rows_data = rows(conn.execute(
+                    """
+                    SELECT f.id, f.user_id, f.service_id, s.name AS service_name,
+                           s.category AS service_category, f.type, f.message, f.created_at
+                    FROM feedback f
+                    LEFT JOIN services s ON s.id=f.service_id
+                    ORDER BY f.created_at DESC
+                    """
+                ))
             else:
                 rows_data = []
         return self.send_json({"items": rows_data, "count": len(rows_data)})
@@ -3583,13 +3767,18 @@ class GatewayHandler(BaseHTTPRequestHandler):
 
     def my_broken_link_reports(self, user):
         with db() as conn:
+            migrate_legacy_broken_feedback(conn)
             if table_exists(conn, "broken_link_reports"):
                 rows_data = rows(conn.execute(
                     """
-                    SELECT id, user_id, service_id, service_name_snapshot, reported_url, message, status, admin_note, created_at, updated_at, resolved_at
-                    FROM broken_link_reports
-                    WHERE user_id=?
-                    ORDER BY created_at DESC
+                    SELECT r.id, r.user_id, r.service_id, r.service_name_snapshot,
+                           COALESCE(NULLIF(r.service_name_snapshot, ''), s.name, r.service_id) AS service_name,
+                           s.category AS service_category, r.reported_url, r.message, r.status,
+                           r.admin_note, r.created_at, r.updated_at, r.resolved_at
+                    FROM broken_link_reports r
+                    LEFT JOIN services s ON s.id=r.service_id
+                    WHERE r.user_id=?
+                    ORDER BY r.created_at DESC
                     """,
                     (user["id"],),
                 ))
@@ -3601,9 +3790,13 @@ class GatewayHandler(BaseHTTPRequestHandler):
         with db() as conn:
             report = conn.execute(
                 """
-                SELECT id, user_id, service_id, service_name_snapshot, reported_url, message, status, admin_note, created_at, updated_at, resolved_at
-                FROM broken_link_reports
-                WHERE id=?
+                SELECT r.id, r.user_id, r.service_id, r.service_name_snapshot,
+                       COALESCE(NULLIF(r.service_name_snapshot, ''), s.name, r.service_id) AS service_name,
+                       s.category AS service_category, r.reported_url, r.message, r.status,
+                       r.admin_note, r.created_at, r.updated_at, r.resolved_at
+                FROM broken_link_reports r
+                LEFT JOIN services s ON s.id=r.service_id
+                WHERE r.id=?
                 """,
                 (report_id,),
             ).fetchone()
@@ -3746,6 +3939,9 @@ class GatewayHandler(BaseHTTPRequestHandler):
             reason = "missing API key" if not provider_cfg["api_key"] else f"unsupported provider {provider_cfg['provider']}"
             self.log_message("AI provider skipped; using database fallback (%s)", reason)
         try:
+            # Ollama generates every matched answer in natural language. The
+            # database answer remains only as a grounded fallback if the model
+            # is unavailable or returns an empty response.
             provider_answer = call_ai_provider(question, service, context)
             if provider_enabled and not provider_answer:
                 self.log_message("AI provider returned no answer; using database fallback")
@@ -3822,9 +4018,33 @@ class GatewayHandler(BaseHTTPRequestHandler):
         message = (payload.get("message") or "").strip()
         feedback_type = payload.get("type") or "Feedback"
         service_id = payload.get("serviceId") if is_valid_service(payload.get("serviceId")) else ""
+        service_name = str(payload.get("serviceName") or "").strip()
         if not message:
             return self.send_json({"error": "Message is required"}, 400)
         with db() as conn:
+            if str(feedback_type).strip().lower() == "broken link":
+                service = resolve_service_reference(conn, service_id, service_name or extract_feedback_service_name(message))
+                if not service:
+                    return self.send_json({"error": "Select a valid service for a broken-link report."}, 400)
+                report_message = strip_feedback_service_prefix(message)
+                recent_cutoff = (dt.datetime.now() - dt.timedelta(minutes=5)).isoformat()
+                recent = conn.execute(
+                    "SELECT id FROM broken_link_reports WHERE user_id=? AND service_id=? AND lower(message)=lower(?) AND created_at >= ? LIMIT 1",
+                    (user["id"], service["id"], report_message, recent_cutoff),
+                ).fetchone()
+                if recent:
+                    return self.send_json({"error": "You already reported this issue recently."}, 429)
+                conn.execute(
+                    """
+                    INSERT INTO broken_link_reports (
+                        user_id, service_id, service_name_snapshot, reported_url, message,
+                        status, admin_note, created_at, updated_at, resolved_at
+                    ) VALUES (?,?,?,?,?,?,?,?,?,?)
+                    """,
+                    (user["id"], service["id"], service["name"], service["application_url"] or "",
+                     report_message, "pending", "", now(), now(), ""),
+                )
+                return self.send_json({"ok": True, "message": "Broken-link report submitted."})
             conn.execute(
                 "INSERT INTO feedback (user_id,service_id,type,message,created_at) VALUES (?,?,?,?,?)",
                 (user["id"], service_id, feedback_type, message, now()),
@@ -4105,6 +4325,62 @@ class GatewayHandler(BaseHTTPRequestHandler):
         self.send_header("Content-Length", str(len(body)))
         self.end_headers()
         self.wfile.write(body)
+
+
+def extract_feedback_service_name(message):
+    match = re.match(r"^Service:\s*(.+?)(?:\s+The link|\s*$)", str(message or ""), re.IGNORECASE)
+    return match.group(1).strip() if match else ""
+
+
+def strip_feedback_service_prefix(message):
+    stripped = re.sub(r"^Service:\s*.+?(?:\s+The link|\n|$)", "", str(message or ""), count=1, flags=re.IGNORECASE).strip()
+    return stripped or str(message or "").strip()
+
+
+def resolve_service_reference(conn, service_id="", service_name=""):
+    if service_id:
+        service = conn.execute("SELECT id, name, application_url FROM services WHERE id=?", (service_id,)).fetchone()
+        if service:
+            return service
+    wanted = normalize_text(service_name)
+    if not wanted:
+        return None
+    wanted_alias = wanted.replace("adhar", "aadhaar").replace("aadhar", "aadhaar")
+    candidates = conn.execute("SELECT id, name, application_url FROM services ORDER BY name").fetchall()
+    best = None
+    best_score = 0
+    for candidate in candidates:
+        name = normalize_text(candidate.get("name"))
+        name_alias = name.replace("adhar", "aadhaar").replace("aadhar", "aadhaar")
+        score = 0
+        if wanted_alias == name_alias:
+            score = 100
+        elif wanted_alias in name_alias or name_alias in wanted_alias:
+            score = 80
+        else:
+            score = int(SequenceMatcher(None, wanted_alias, name_alias).ratio() * 70)
+        if score > best_score:
+            best, best_score = candidate, score
+    return best if best_score >= 45 else None
+
+
+def migrate_legacy_broken_feedback(conn):
+    if not table_exists(conn, "feedback") or not table_exists(conn, "broken_link_reports"):
+        return
+    legacy = conn.execute(
+        "SELECT id, user_id, service_id, message, created_at FROM feedback WHERE lower(type)=?",
+        ("broken link",),
+    ).fetchall()
+    for item in legacy:
+        service = resolve_service_reference(conn, item.get("service_id") or "", extract_feedback_service_name(item.get("message")))
+        if not service:
+            continue
+        message = strip_feedback_service_prefix(item.get("message"))
+        conn.execute(
+            "INSERT INTO broken_link_reports (user_id, service_id, service_name_snapshot, reported_url, message, status, admin_note, created_at, updated_at, resolved_at) VALUES (?,?,?,?,?,?,?,?,?,?)",
+            (item.get("user_id"), service["id"], service["name"], service["application_url"] or "", message, "pending", "", item.get("created_at") or now(), now(), ""),
+        )
+        conn.execute("DELETE FROM feedback WHERE id=?", (item["id"],))
 
 
 def is_valid_service(service_id):

@@ -63,10 +63,25 @@
       display: grid;
       gap: 12px;
       grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+      width: 100%;
+      min-width: 0;
+      flex: 1 1 100%;
     }
     .dialog-form-grid label,
     .dialog-actions label {
       display: block;
+    }
+    .dialog-form-grid > label {
+      grid-column: 1 / -1;
+      min-width: 0;
+    }
+    .dialog-form-grid input,
+    .dialog-form-grid select,
+    .dialog-form-grid textarea {
+      display: block;
+      width: 100%;
+      max-width: 100%;
+      box-sizing: border-box;
     }
     @media (max-width: 720px) {
       .admin-top, .admin-main, .admin-nav { padding-left: 14px; padding-right: 14px; }
@@ -90,10 +105,10 @@
 
     <nav class="admin-nav" id="adminNav">
       <button class="active" data-panel="overview">Overview</button>
+      <button data-panel="categories">Categories</button>
       <button data-panel="services">Services</button>
       <button data-panel="broken">Broken Link Reports</button>
       <button data-panel="feedback">Feedback</button>
-      <button data-panel="ratings">Ratings</button>
       <button data-panel="history">Link History</button>
     </nav>
 
@@ -102,6 +117,14 @@
 
       <section class="admin-panel active" id="panel-overview">
         <div class="admin-grid" id="metrics"></div>
+      </section>
+
+      <section class="admin-panel" id="panel-categories">
+        <div class="toolbar"><button class="primary" id="addCategoryButton" type="button">+ Add Category</button></div>
+        <div class="table-wrap">
+          <table><thead><tr><th>Category</th><th>Description</th><th>Services</th><th>Actions</th></tr></thead>
+          <tbody id="categoriesBody"></tbody></table>
+        </div>
       </section>
 
       <section class="admin-panel" id="panel-services">
@@ -173,20 +196,6 @@
         </div>
       </section>
 
-      <section class="admin-panel" id="panel-ratings">
-        <p class="muted" id="ratingsNote">Loading ratings...</p>
-        <div class="table-wrap">
-          <table>
-            <thead>
-              <tr>
-                <th>Rating ID</th><th>Service</th><th>Rating</th><th>Date</th><th>Note</th>
-              </tr>
-            </thead>
-            <tbody id="ratingsBody"></tbody>
-          </table>
-        </div>
-      </section>
-
       <section class="admin-panel" id="panel-history">
         <div class="table-wrap">
           <table>
@@ -246,7 +255,7 @@
       <div class="dialog-actions">
         <div class="dialog-form-grid">
           <label>Service Name *<input id="editName" type="text" autocomplete="off"></label>
-          <label>Category *<input id="editCategory" type="text" autocomplete="off"></label>
+          <label>Category *<select id="editCategory"></select></label>
           <label>Processing Department *<input id="editDepartment" type="text" autocomplete="off"></label>
           <label>Status
             <select id="editStatus">
@@ -255,6 +264,7 @@
               <option value="information_only">Information Only</option>
             </select>
           </label>
+          <label>Status Text<input id="editServiceStatusText" type="text" autocomplete="off" placeholder="Apply Online"></label>
           <label>Description<textarea id="editDescription" rows="3"></textarea></label>
           <label>Eligibility<textarea id="editEligibility" rows="3"></textarea></label>
           <label>Required Documents<textarea id="editDocuments" rows="3"></textarea></label>
@@ -303,15 +313,30 @@
     </div>
   </dialog>
 
+  <dialog class="admin-dialog" id="categoryDialog">
+    <div class="dialog-body">
+      <div class="dialog-head">
+        <div><h2 id="categoryDialogTitle">Add Category</h2><p class="muted">Create a reusable category for service records.</p></div>
+        <button class="ghost" id="closeCategoryDialog" type="button">Close</button>
+      </div>
+      <div class="dialog-actions">
+        <label>Category Name *<input id="categoryName" type="text" autocomplete="off"></label>
+        <label>Description<textarea id="categoryDescription" rows="4"></textarea></label>
+        <div class="row-actions"><button class="primary" id="saveCategoryButton" type="button">Save Category</button></div>
+        <p class="muted" id="categoryDialogMsg"></p>
+      </div>
+    </div>
+  </dialog>
+
   <script>
     const errorBox = document.getElementById('adminError');
     const adminUser = document.getElementById('adminUser');
     const metrics = document.getElementById('metrics');
     const serviceMetrics = document.getElementById('serviceMetrics');
+    const categoriesBody = document.getElementById('categoriesBody');
     const servicesBody = document.getElementById('servicesBody');
     const brokenBody = document.getElementById('brokenBody');
     const feedbackBody = document.getElementById('feedbackBody');
-    const ratingsBody = document.getElementById('ratingsBody');
     const historyBody = document.getElementById('historyBody');
     const serviceSearch = document.getElementById('serviceSearch');
     const serviceCategory = document.getElementById('serviceCategory');
@@ -331,8 +356,13 @@
     const serviceDialogSub = document.getElementById('serviceDialogSub');
     const editName = document.getElementById('editName');
     const editCategory = document.getElementById('editCategory');
+    const categoryDialog = document.getElementById('categoryDialog');
+    const categoryName = document.getElementById('categoryName');
+    const categoryDescription = document.getElementById('categoryDescription');
+    const categoryDialogMsg = document.getElementById('categoryDialogMsg');
     const editDepartment = document.getElementById('editDepartment');
     const editStatus = document.getElementById('editStatus');
+    const editServiceStatusText = document.getElementById('editServiceStatusText');
     const editDescription = document.getElementById('editDescription');
     const editEligibility = document.getElementById('editEligibility');
     const editDocuments = document.getElementById('editDocuments');
@@ -364,7 +394,9 @@
     const serviceDialogMsg = document.getElementById('serviceDialogMsg');
     let selectedService = null;
     let selectedReport = null;
+    let selectedCategoryId = null;
     let allServices = [];
+    let allCategories = [];
     let allReports = [];
 
     function esc(value) {
@@ -373,7 +405,13 @@
 
     async function api(path) {
       const res = await fetch(path, { credentials: 'same-origin' });
-      const data = await res.json();
+      const body = await res.text();
+      let data;
+      try {
+        data = body ? JSON.parse(body) : {};
+      } catch (_) {
+        throw new Error(`${res.status} ${res.statusText}: ${body || 'Empty response'}`);
+      }
       if (!res.ok) throw new Error(data.error || 'Request failed');
       return data;
     }
@@ -428,6 +466,33 @@
       applyAdminLanguage();
     }
 
+    function renderCategories(list) {
+      allCategories = list;
+      categoriesBody.innerHTML = list.length ? list.map(category => `
+        <tr>
+          <td><strong>${esc(category.name)}</strong><div class="muted">${esc(category.id)}</div></td>
+          <td>${esc(category.description || '—')}</td>
+          <td><span class="pill">${esc(category.service_count || 0)} services</span></td>
+          <td class="row-actions">
+            <button class="secondary" data-category-edit="${esc(category.id)}" type="button">Edit</button>
+            <button class="ghost" data-category-delete="${esc(category.id)}" type="button">Delete</button>
+          </td>
+        </tr>
+      `).join('') : '<tr><td colspan="4" class="muted">No categories yet.</td></tr>';
+      editCategory.innerHTML = '<option value="">Select a category</option>' + list.map(category => `<option value="${esc(category.id)}">${esc(category.name)}</option>`).join('');
+      applyAdminLanguage();
+    }
+
+    function openCategory(categoryId = null) {
+      selectedCategoryId = categoryId;
+      const category = allCategories.find(item => item.id === categoryId);
+      categoryName.value = category?.name || '';
+      categoryDescription.value = category?.description || '';
+      categoryDialogMsg.textContent = '';
+      document.getElementById('categoryDialogTitle').textContent = category ? 'Edit Category' : 'Add Category';
+      categoryDialog.showModal();
+    }
+
     function renderServiceMetrics(list) {
       const total = list.length;
       const verified = list.filter(item => item.verification_status === 'verified').length;
@@ -449,7 +514,7 @@
       brokenBody.innerHTML = list.length ? list.map(report => `
         <tr data-report-id="${esc(report.id)}" style="cursor:pointer;">
           <td>${esc(report.id)}</td>
-          <td><strong>${esc(report.service_name_snapshot || report.service_id || '')}</strong><div class="muted">${esc(report.service_id || '')}</div></td>
+          <td><strong>${esc(report.service_name || report.service_name_snapshot || report.service_id || '')}</strong><div class="muted">${esc(report.service_id || '')}</div></td>
           <td>${report.reported_url ? `<a href="${esc(report.reported_url)}" target="_blank" rel="noopener">Open</a>` : '<span class="muted">—</span>'}</td>
           <td class="muted">${esc(report.user_id ?? 'Anonymous')}</td>
           <td>${esc(report.message)}</td>
@@ -467,31 +532,16 @@
           <td><span class="pill">${esc(item.type || '')}</span></td>
           <td>${esc(item.message)}</td>
           <td class="muted">${esc(item.user_id ?? 'Anonymous')}</td>
-          <td class="muted">${esc(item.service_id || '')}</td>
+          <td class="muted">${esc(item.service_name || legacyFeedbackService(item.message) || item.service_id || '')}<div>${esc(item.service_id || '')}</div></td>
           <td class="muted">${esc(item.created_at || '')}</td>
         </tr>
       `).join('') : '<tr><td colspan="6" class="muted">No feedback yet.</td></tr>';
       applyAdminLanguage();
     }
 
-    function renderRatings(data) {
-      if (!data.available) {
-        document.getElementById('ratingsNote').textContent = 'Ratings are not stored in the current database yet.';
-        ratingsBody.innerHTML = '<tr><td colspan="5" class="muted">No dedicated ratings table is available yet.</td></tr>';
-        applyAdminLanguage();
-        return;
-      }
-      document.getElementById('ratingsNote').textContent = '';
-      ratingsBody.innerHTML = data.items.length ? data.items.map(item => `
-        <tr>
-          <td>${esc(item.id)}</td>
-          <td>${esc(item.service_id || '')}</td>
-          <td>${esc(item.rating ?? '')}</td>
-          <td>${esc(item.created_at || '')}</td>
-          <td>${esc(item.note || '')}</td>
-        </tr>
-      `).join('') : '<tr><td colspan="5" class="muted">No ratings recorded yet.</td></tr>';
-      applyAdminLanguage();
+    function legacyFeedbackService(message) {
+      const match = String(message || '').match(/^Service:\s*([^\n]+?)(?:\s+The link|\s*$)/i);
+      return match ? match[1].trim() : '';
     }
 
     function renderHistory(list) {
@@ -521,6 +571,25 @@
       renderServiceMetrics(list);
     }
 
+    async function refreshCategories() {
+      let categories;
+      try {
+        categories = await api('/api/admin/categories');
+      } catch (err) {
+        if (!/404|Not found/i.test(err.message || '')) throw err;
+        const bootstrap = await api('/api/bootstrap');
+        const counts = (bootstrap.services || []).reduce((map, service) => {
+          map[service.category] = (map[service.category] || 0) + 1;
+          return map;
+        }, {});
+        categories = {
+          items: (bootstrap.categories || []).map(category => ({ ...category, service_count: counts[category.id] || 0 }))
+        };
+      }
+      renderCategories(categories.items || []);
+      serviceCategory.innerHTML = '<option value="">All categories</option>' + allCategories.map(category => `<option value="${esc(category.id)}">${esc(category.name)}</option>`).join('');
+    }
+
     function openService(serviceId) {
       selectedService = allServices.find(s => s.id === serviceId);
       if (!selectedService) return;
@@ -538,6 +607,7 @@
       editCategory.value = selectedService.category || '';
       editDepartment.value = selectedService.department || '';
       editStatus.value = selectedService.status || 'active';
+      editServiceStatusText.value = selectedService.service_status_text || '';
       editDescription.value = selectedService.description || '';
       editEligibility.value = selectedService.eligibility || '';
       editDocuments.value = selectedService.required_documents || '';
@@ -576,7 +646,7 @@
       serviceDialogTitle.textContent = 'Add Service';
       serviceDialogSub.textContent = 'Create a new database-backed service record.';
       serviceDetailGrid.innerHTML = '';
-      [editName, editCategory, editDepartment, editDescription, editEligibility, editDocuments, editApplicationSteps, editProcessingTime, editFee, editOfficialWebsite, editApplicationUrl, editPaymentUrl, editStatusUrl, editDownloadUrl, editDirectServiceUrl, editPortalSection, editPortalSectionTa, editNavigationSteps, editNavigationStepsTa, editApplicationInstructions, editApplicationInstructionsTa, editTrackingInstructions, editTrackingInstructionsTa, editNavigationLastVerifiedAt, editLocalBody, editLocalBodies, editTags, editReason].forEach(el => el.value = '');
+      [editName, editCategory, editDepartment, editDescription, editEligibility, editDocuments, editApplicationSteps, editProcessingTime, editFee, editOfficialWebsite, editApplicationUrl, editPaymentUrl, editStatusUrl, editDownloadUrl, editDirectServiceUrl, editPortalSection, editPortalSectionTa, editNavigationSteps, editNavigationStepsTa, editApplicationInstructions, editApplicationInstructionsTa, editTrackingInstructions, editTrackingInstructionsTa, editNavigationLastVerifiedAt, editLocalBody, editLocalBodies, editTags, editReason, editServiceStatusText].forEach(el => el.value = '');
       editNavigationVerificationStatus.value = 'needs_verification';
       editStatus.value = 'active';
       editOnlineAvailable.checked = true;
@@ -601,6 +671,7 @@
         application_url: editApplicationUrl.value.trim(),
         payment_url: editPaymentUrl.value.trim(),
         status_url: editStatusUrl.value.trim(),
+        service_status_text: editServiceStatusText.value.trim(),
         download_url: editDownloadUrl.value.trim(),
         direct_service_url: editDirectServiceUrl.value.trim(),
         portal_section: editPortalSection.value.trim(),
@@ -627,9 +698,9 @@
       if (!selectedReport) return;
       const service = allServices.find(s => s.id === selectedReport.service_id) || {};
       brokenDialogTitle.textContent = `Report #${selectedReport.id}`;
-      brokenDialogSub.textContent = selectedReport.service_name_snapshot || selectedReport.service_id || '';
+      brokenDialogSub.textContent = selectedReport.service_name || selectedReport.service_name_snapshot || selectedReport.service_id || '';
       brokenDetailGrid.innerHTML = `
-        <div class="detail-box"><span>Service</span><strong>${esc(selectedReport.service_name_snapshot || selectedReport.service_id || '')}</strong></div>
+        <div class="detail-box"><span>Service</span><strong>${esc(selectedReport.service_name || selectedReport.service_name_snapshot || selectedReport.service_id || '')}</strong></div>
         <div class="detail-box"><span>Current Application URL</span><strong>${esc(service.application_url || 'No application URL')}</strong></div>
         <div class="detail-box"><span>Reported URL</span><strong>${esc(selectedReport.reported_url || '—')}</strong></div>
         <div class="detail-box"><span>User</span><strong>${esc(selectedReport.user_id ?? 'Anonymous')}</strong></div>
@@ -655,17 +726,14 @@
           metric('Pending Broken-Link Reports', dashboard.pending_reports),
           metric('Resolved Broken-Link Reports', dashboard.resolved_reports),
           metric('Total Feedback', dashboard.feedback),
-          metric('Total Ratings', dashboard.ratings_available ? dashboard.ratings : 'Not available')
         ].join('');
         applyAdminLanguage();
 
       const services = await api('/api/admin/services');
       allServices = services.items || [];
+      await refreshCategories();
       renderServiceMetrics(allServices);
       renderServices(allServices);
-      const categories = [...new Set(allServices.map(s => s.category))].sort();
-      serviceCategory.innerHTML = '<option value="">All categories</option>' + categories.map(c => `<option value="${esc(c)}">${esc(translateAdminValue(c, adminTamilMode()))}</option>`).join('');
-      applyAdminLanguage();
 
         const broken = await api('/api/admin/broken-links');
         renderBroken(broken.items || []);
@@ -673,8 +741,6 @@
         const feedback = await api('/api/admin/feedback');
         renderFeedback(feedback.items || []);
 
-        const ratings = await api('/api/admin/ratings');
-        renderRatings(ratings);
 
         const history = await api('/api/admin/link-history');
         renderHistory(history.items || []);
@@ -688,6 +754,45 @@
       const button = event.target.closest('button[data-panel]');
       if (!button) return;
       setPanel(button.dataset.panel);
+    });
+    document.getElementById('addCategoryButton').addEventListener('click', () => openCategory());
+    document.getElementById('closeCategoryDialog').addEventListener('click', () => categoryDialog.close());
+    categoriesBody.addEventListener('click', async (event) => {
+      const edit = event.target.closest('[data-category-edit]');
+      if (edit) {
+        openCategory(edit.dataset.categoryEdit);
+        return;
+      }
+      const remove = event.target.closest('[data-category-delete]');
+      if (!remove) return;
+      if (!confirm(`Delete category "${remove.dataset.categoryDelete}"?`)) return;
+      try {
+        const res = await fetch(`/api/admin/categories/${encodeURIComponent(remove.dataset.categoryDelete)}`, { method: 'DELETE', credentials: 'same-origin' });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error || 'Unable to delete category.');
+        await refreshCategories();
+      } catch (err) {
+        setAdminMessage(categoryDialogMsg, err.message || 'Unable to delete category.');
+      }
+    });
+    document.getElementById('saveCategoryButton').addEventListener('click', async () => {
+      const name = categoryName.value.trim();
+      if (!name) { setAdminMessage(categoryDialogMsg, 'Category name is required.'); return; }
+      try {
+        const endpoint = selectedCategoryId ? `/api/admin/categories/${encodeURIComponent(selectedCategoryId)}` : '/api/admin/categories';
+        const res = await fetch(endpoint, {
+          method: selectedCategoryId ? 'PUT' : 'POST',
+          credentials: 'same-origin',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ name, description: categoryDescription.value.trim() })
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error || 'Unable to save category.');
+        await refreshCategories();
+        categoryDialog.close();
+      } catch (err) {
+        setAdminMessage(categoryDialogMsg, err.message || 'Unable to save category.');
+      }
     });
     servicesBody.addEventListener('click', (event) => {
       const view = event.target.closest('[data-service-view]');
@@ -727,7 +832,6 @@
                 metric('Pending Broken-Link Reports', dashboard.pending_reports),
                 metric('Resolved Broken-Link Reports', dashboard.resolved_reports),
                 metric('Total Feedback', dashboard.feedback),
-                metric('Total Ratings', dashboard.ratings_available ? dashboard.ratings : 'Not available')
               ].join('');
               applyAdminLanguage();
             })
@@ -770,6 +874,7 @@
         setAdminMessage(serviceDialogMsg, selectedService ? 'Service updated successfully.' : 'Service created successfully.');
         const services = await api('/api/admin/services');
         allServices = services.items || [];
+        await refreshCategories();
         renderServices(allServices);
         filterServices();
         const history = await api('/api/admin/link-history');
@@ -781,7 +886,6 @@
           metric('Pending Broken-Link Reports', dashboard.pending_reports),
           metric('Resolved Broken-Link Reports', dashboard.resolved_reports),
           metric('Total Feedback', dashboard.feedback),
-          metric('Total Ratings', dashboard.ratings_available ? dashboard.ratings : 'Not available')
         ].join('');
         applyAdminLanguage();
         if (!selectedService) {
@@ -808,6 +912,7 @@
         serviceDialog.close();
         const services = await api('/api/admin/services');
         allServices = services.items || [];
+        await refreshCategories();
         renderServices(allServices);
         filterServices();
         const dashboard = await api('/api/admin/dashboard');
@@ -817,7 +922,6 @@
           metric('Pending Broken-Link Reports', dashboard.pending_reports),
           metric('Resolved Broken-Link Reports', dashboard.resolved_reports),
           metric('Total Feedback', dashboard.feedback),
-          metric('Total Ratings', dashboard.ratings_available ? dashboard.ratings : 'Not available')
         ].join('');
         applyAdminLanguage();
       } catch (err) {
@@ -848,7 +952,6 @@
           metric('Pending Broken-Link Reports', dashboard.pending_reports),
           metric('Resolved Broken-Link Reports', dashboard.resolved_reports),
           metric('Total Feedback', dashboard.feedback),
-          metric('Total Ratings', dashboard.ratings_available ? dashboard.ratings : 'Not available')
         ].join('');
         applyAdminLanguage();
       } catch (err) {
@@ -893,8 +996,8 @@
       'Admin Dashboard':'நிர்வாக டாஷ்போர்டு','Loading admin session...':'நிர்வாக அமர்வு ஏற்றப்படுகிறது...','Loading ratings...':'மதிப்பீடுகள் ஏற்றப்படுகின்றன...','Citizen Site':'குடிமக்கள் தளம்','Logout':'வெளியேறு',
       'Overview':'மேலோட்டம்','Services':'சேவைகள்','Broken Link Reports':'செயலிழந்த இணைப்பு அறிக்கைகள்','Feedback':'கருத்து','Ratings':'மதிப்பீடுகள்','Link History':'இணைப்பு வரலாறு',
       'Search':'தேடல்','Filter':'வடிகட்டு','Search services':'சேவைகளைத் தேடவும்','Filter Services':'சேவைகளை வடிகட்டவும்','+ Add Service':'+ சேவையைச் சேர்க்கவும்','Add Service':'சேவையைச் சேர்க்கவும்','Add New Service':'புதிய சேவையைச் சேர்க்கவும்','Edit Service':'சேவையைத் திருத்தவும்','Delete Service':'சேவையை நீக்கவும்','View Service':'சேவையைப் பார்க்கவும்','View Details':'விவரங்களைப் பார்க்கவும்','View':'பார்க்கவும்','Edit':'திருத்தவும்','Delete':'நீக்கவும்','Save':'சேமிக்கவும்','Save Service':'சேவையைச் சேமிக்கவும்','Save Changes':'மாற்றங்களைச் சேமிக்கவும்','Update':'புதுப்பிக்கவும்','Update Service':'சேவையைப் புதுப்பிக்கவும்','Cancel':'ரத்து செய்','Close':'மூடவும்','Confirm':'உறுதிப்படுத்தவும்','Yes':'ஆம்','No':'இல்லை','Back':'பின்னால்','Next':'அடுத்து','Previous':'முந்தையது','Loading':'ஏற்றப்படுகிறது','No results':'முடிவுகள் இல்லை','No matching services.':'பொருந்தும் சேவைகள் இல்லை.','No reports found.':'அறிக்கைகள் எதுவும் இல்லை.','No feedback found.':'கருத்துகள் எதுவும் இல்லை.','No link history found.':'இணைப்பு வரலாறு எதுவும் இல்லை.','No broken-link reports yet.':'செயலிழந்த இணைப்பு அறிக்கைகள் இன்னும் இல்லை.','No feedback yet.':'கருத்துகள் இன்னும் இல்லை.','No ratings recorded yet.':'மதிப்பீடுகள் இன்னும் பதிவு செய்யப்படவில்லை.','No link changes recorded yet.':'இணைப்பு மாற்றங்கள் இன்னும் பதிவு செய்யப்படவில்லை.','Anonymous':'பெயரில்லாதவர்',
-      'Service':'சேவை','Service Name':'சேவை பெயர்','Tamil Service Name':'தமிழ் சேவை பெயர்','Description':'விளக்கம்','Tamil Description':'தமிழ் விளக்கம்','Category':'வகை','All categories':'அனைத்து வகைகளும்','All statuses':'அனைத்து நிலைகளும்','Department':'துறை','Processing Department':'செயலாக்கத் துறை','Official Website':'அதிகாரப்பூர்வ இணையதளம்','Application URL':'விண்ணப்ப URL','Payment URL':'கட்டண URL','Status URL':'நிலை URL','Download URL':'பதிவிறக்க URL','Direct Service URL':'நேரடி சேவை URL','Portal Section':'தளப் பிரிவு','Tamil Portal Section':'தமிழ் தளப் பிரிவு','Navigation Steps':'வழிசெலுத்தல் படிகள்','Tamil Navigation Steps':'தமிழ் வழிசெலுத்தல் படிகள்','Application Instructions':'விண்ணப்ப வழிமுறைகள்','Tamil Application Instructions':'தமிழ் விண்ணப்ப வழிமுறைகள்','Application Tracking Instructions':'விண்ணப்பக் கண்காணிப்பு வழிமுறைகள்','Tamil Tracking Instructions':'தமிழ் கண்காணிப்பு வழிமுறைகள்','Guidance Verification Status':'வழிகாட்டி சரிபார்ப்பு நிலை','Last Guidance Verification Date':'கடைசி வழிகாட்டி சரிபார்ப்பு தேதி','Needs verification':'சரிபார்ப்பு தேவை','Partially verified':'ஓரளவு சரிபார்க்கப்பட்டது','Official portal unavailable':'அதிகாரப்பூர்வ தளம் கிடைக்கவில்லை','Eligibility':'தகுதி','Required Documents':'தேவையான ஆவணங்கள்','Application Steps':'விண்ணப்பிக்கும் படிகள்','Fee':'கட்டணம்','Processing Time':'செயலாக்க நேரம்','Local Body':'உள்ளாட்சி அமைப்பு','Local Bodies':'உள்ளாட்சி அமைப்புகள்','Tags':'குறிச்சொற்கள்','Status':'நிலை','Online Available':'இணையவழியில் கிடைக்கும்','Gateway Only':'நுழைவாயில் மட்டும்','Created At':'உருவாக்கப்பட்ட நேரம்','Updated At':'புதுப்பிக்கப்பட்ட நேரம்','Active':'செயலில்','Inactive':'செயலற்றது','Online':'இணையவழி','Offline':'நேரில்','Information Only':'தகவலுக்கு மட்டும்','Verification':'சரிபார்ப்பு','Verified':'சரிபார்க்கப்பட்டது','Missing':'காணவில்லை','Unverified':'சரிபார்க்கப்படவில்லை','Updated':'புதுப்பிக்கப்பட்டது','Open':'திறக்கவும்','All':'அனைத்தும்',
-      'Total Services':'மொத்த சேவைகள்','Total Categories':'மொத்த வகைகள்','Verified Links':'சரிபார்க்கப்பட்ட இணைப்புகள்','Missing Application Links':'காணாமல் போன விண்ணப்ப இணைப்புகள்','Unverified Links':'சரிபார்க்கப்படாத இணைப்புகள்','Information Only Services':'தகவலுக்கு மட்டும் உள்ள சேவைகள்','Pending Broken-Link Reports':'நிலுவையிலுள்ள செயலிழந்த இணைப்பு அறிக்கைகள்','Resolved Broken-Link Reports':'தீர்க்கப்பட்ட செயலிழந்த இணைப்பு அறிக்கைகள்','Total Feedback':'மொத்த கருத்துகள்','Total Ratings':'மொத்த மதிப்பீடுகள்','Not available':'கிடைக்கவில்லை','Not recorded':'பதிவு செய்யப்படவில்லை',
+      'Service':'சேவை','Service Name':'சேவை பெயர்','Tamil Service Name':'தமிழ் சேவை பெயர்','Description':'விளக்கம்','Tamil Description':'தமிழ் விளக்கம்','Category':'வகை','All categories':'அனைத்து வகைகளும்','All statuses':'அனைத்து நிலைகளும்','Department':'துறை','Processing Department':'செயலாக்கத் துறை','Official Website':'அதிகாரப்பூர்வ இணையதளம்','Application URL':'விண்ணப்ப URL','Payment URL':'கட்டண URL','Status URL':'நிலை URL','Download URL':'பதிவிறக்க URL','Direct Service URL':'நேரடி சேவை URL','Portal Section':'தளப் பிரிவு','Tamil Portal Section':'தமிழ் தளப் பிரிவு','Navigation Steps':'வழிசெலுத்தல் படிகள்','Tamil Navigation Steps':'தமிழ் வழிசெலுத்தல் படிகள்','Application Instructions':'விண்ணப்ப வழிமுறைகள்','Tamil Application Instructions':'தமிழ் விண்ணப்ப வழிமுறைகள்','Application Tracking Instructions':'விண்ணப்பக் கண்காணிப்பு வழிமுறைகள்','Tamil Tracking Instructions':'தமிழ் கண்காணிப்பு வழிமுறைகள்','Guidance Verification Status':'வழிகாட்டி சரிபார்ப்பு நிலை','Last Guidance Verification Date':'கடைசி வழிகாட்டி சரிபார்ப்பு தேதி','Needs verification':'சரிபார்ப்பு தேவை','Partially verified':'ஓரளவு சரிபார்க்கப்பட்டது','Official portal unavailable':'அதிகாரப்பூர்வ தளம் கிடைக்கவில்லை','Eligibility':'தகுதி','Required Documents':'தேவையான ஆவணங்கள்','Application Steps':'விண்ணப்பிக்கும் படிகள்','Fee':'கட்டணம்','Processing Time':'செயலாக்க நேரம்','Local Body':'உள்ளாட்சி அமைப்பு','Local Bodies':'உள்ளாட்சி அமைப்புகள்','Tags':'குறிச்சொற்கள்','Status':'நிலை','Status Text':'நிலை உரை','Online Available':'இணையவழியில் கிடைக்கும்','Gateway Only':'நுழைவாயில் மட்டும்','Created At':'உருவாக்கப்பட்ட நேரம்','Updated At':'புதுப்பிக்கப்பட்ட நேரம்','Active':'செயலில்','Inactive':'செயலற்றது','Online':'இணையவழி','Offline':'நேரில்','Information Only':'தகவலுக்கு மட்டும்','Verification':'சரிபார்ப்பு','Verified':'சரிபார்க்கப்பட்டது','Missing':'காணவில்லை','Unverified':'சரிபார்க்கப்படவில்லை','Updated':'புதுப்பிக்கப்பட்டது','Open':'திறக்கவும்','All':'அனைத்தும்',
+      'Total Services':'மொத்த சேவைகள்','Total Categories':'மொத்த வகைகள்','Verified Links':'சரிபார்க்கப்பட்ட இணைப்புகள்','Missing Application Links':'காணாமல் போன விண்ணப்ப இணைப்புகள்','Unverified Links':'சரிபார்க்கப்படாத இணைப்புகள்','Information Only Services':'தகவலுக்கு மட்டும் உள்ள சேவைகள்','Pending Broken-Link Reports':'நிலுவையிலுள்ள செயலிழந்த இணைப்பு அறிக்கைகள்','Resolved Broken-Link Reports':'தீர்க்கப்பட்ட செயலிழந்த இணைப்பு அறிக்கைகள்','Total Feedback':'மொத்த கருத்துகள்','Not available':'கிடைக்கவில்லை','Not recorded':'பதிவு செய்யப்படவில்லை',
       'Actions':'செயல்கள்','Verification':'சரிபார்ப்பு','Updated':'புதுப்பிக்கப்பட்டது','Created':'உருவாக்கப்பட்டது','Type':'வகை','Feedback ID':'கருத்து ID','Report ID':'அறிக்கை ID','Reported URL':'புகாரளிக்கப்பட்ட URL','Message':'செய்தி','User':'பயனர்','Date':'தேதி','Rating ID':'மதிப்பீடு ID','Rating':'மதிப்பீடு','Note':'குறிப்பு','Old URL':'பழைய URL','New URL':'புதிய URL','Changed By':'மாற்றியவர்','Changed At':'மாற்றிய நேரம்','Reason':'காரணம்','Report Date':'அறிக்கை தேதி','Last Updated':'கடைசியாகப் புதுப்பிக்கப்பட்டது','User Message':'பயனர் செய்தி','Current Application URL':'தற்போதைய விண்ணப்ப URL','No application URL':'விண்ணப்ப URL இல்லை','Admin note':'நிர்வாகி குறிப்பு',
       'Broken Link Report':'செயலிழந்த இணைப்பு அறிக்கை','Status':'நிலை','Pending':'நிலுவையில்','Reviewing':'மதிப்பாய்வில்','Resolved':'தீர்க்கப்பட்டது','Rejected':'நிராகரிக்கப்பட்டது','Save Status':'நிலையைச் சேமிக்கவும்','Open Service':'சேவையைத் திறக்கவும்','Optional resolution note':'விருப்பத் தீர்வு குறிப்பு','Save Report':'அறிக்கையைச் சேமிக்கவும்','Report updated.':'அறிக்கை புதுப்பிக்கப்பட்டது.','Unable to load service data.':'சேவைத் தரவை ஏற்ற முடியவில்லை.','Request failed':'கோரிக்கை தோல்வியடைந்தது','Unauthorized':'அனுமதி இல்லை','Forbidden':'தடைசெய்யப்பட்டது','Service not found.':'சேவை கிடைக்கவில்லை.','Database error. Please try again.':'தரவுத்தளப் பிழை. மீண்டும் முயற்சிக்கவும்.',
       'Delete Confirmation':'நீக்குவதை உறுதிப்படுத்தவும்','Are you sure you want to permanently delete this service?':'இந்த சேவையை நிரந்தரமாக நீக்க வேண்டுமா?','Service name is required.':'சேவை பெயர் தேவை.','Category is required.':'வகை தேவை.','Description is required.':'விளக்கம் தேவை.','Processing department is required.':'செயலாக்கத் துறை தேவை.','Service created successfully.':'சேவை வெற்றிகரமாக உருவாக்கப்பட்டது.','Service updated successfully.':'சேவை வெற்றிகரமாகப் புதுப்பிக்கப்பட்டது.','Service deleted successfully.':'சேவை வெற்றிகரமாக நீக்கப்பட்டது.','URL format looks valid.':'URL வடிவம் சரியாக உள்ளது.','Invalid URL format.':'தவறான URL வடிவம்.','Only http and https URLs are allowed.':'http மற்றும் https URL-கள் மட்டும் அனுமதிக்கப்படுகின்றன.','Select a service first.':'முதலில் ஒரு சேவையைத் தேர்ந்தெடுக்கவும்.','Create a new database-backed service record.':'தரவுத்தளத்தில் சேமிக்கப்படும் புதிய சேவை பதிவை உருவாக்கவும்.','Unable to load admin dashboard.':'நிர்வாக டாஷ்போர்டை ஏற்ற முடியவில்லை.','Unable to load broken-link reports.':'செயலிழந்த இணைப்பு அறிக்கைகளை ஏற்ற முடியவில்லை.','Unable to save report.':'அறிக்கையைச் சேமிக்க முடியவில்லை.','Unable to delete service.':'சேவையை நீக்க முடியவில்லை.','Unable to save changes.':'மாற்றங்களைச் சேமிக்க முடியவில்லை.','Ratings are not stored in the current database yet.':'தற்போதைய தரவுத்தளத்தில் மதிப்பீடுகள் இன்னும் சேமிக்கப்படவில்லை.','No dedicated ratings table is available yet.':'தனிப்பட்ட மதிப்பீட்டு அட்டவணை இன்னும் இல்லை.',
