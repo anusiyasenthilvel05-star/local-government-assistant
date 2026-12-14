@@ -4389,14 +4389,18 @@ def is_valid_service(service_id):
         return bool(row)
 
 
+
 def main():
     os.chdir(ROOT)
     STATIC.mkdir(exist_ok=True)
     UPLOADS.mkdir(exist_ok=True)
     init_db()
-    port = int(os.environ.get("PORT", "8000"))
-    server = ThreadingHTTPServer(("127.0.0.1", port), GatewayHandler)
-    print(f"{APP_NAME} running at http://127.0.0.1:{port}")
+
+    port = int(os.environ.get("PORT", "10000"))
+
+    server = ThreadingHTTPServer(("0.0.0.0", port), GatewayHandler)
+
+    print(f"{APP_NAME} running on port {port}")
     server.serve_forever()
 
 
